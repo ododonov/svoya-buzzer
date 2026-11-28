@@ -99,7 +99,7 @@ function Game({ conn, view }: { conn: Connection; view: BoardView }) {
             <div key={p.id} className={`board-card ${badge ? `is-${badge.kind}` : ''}`}>
               <div className="board-card-name">
                 {p.name}
-                {p.id === leader && <span className="board-crown" aria-label="лидер">👑</span>}
+                {p.id === leader && <span className="board-medal" role="img" aria-label="лидер" title="лидер" />}
               </div>
               <div className="board-card-score" key={p.score}>
                 {p.score}
@@ -199,8 +199,8 @@ function Results({ view }: { view: BoardView }) {
           <li key={p.id} className={`place-${p.place}`}>
             <span className="board-results-place">{p.place}</span>
             <span className="board-results-name">
+              {p.place === 1 && <span className="board-medal" role="img" aria-label="победитель" />}
               {p.name}
-              {p.place === 1 && ' 🏆'}
             </span>
             <span className="board-results-score">{p.score}</span>
           </li>
