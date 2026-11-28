@@ -9,7 +9,13 @@
 ## Для ведущего
 
 Нужен только файл `svoya-buzzer.exe` (Windows, без установки и интернета).
-Запустите его — откроется пульт в браузере. Подробности, брандмауэр и сеть — в
+
+**Скачать последнюю версию:**
+[svoya-buzzer.exe](https://github.com/ododonov/svoya-buzzer/releases/latest/download/svoya-buzzer.exe)
+· [все версии](https://github.com/ododonov/svoya-buzzer/releases)
+(репозиторий приватный — нужен вход в GitHub с доступом к нему).
+
+Запустите файл — откроется пульт в браузере. Подробности, брандмауэр и сеть — в
 [инструкции первого запуска](docs/first-run.md).
 
 ## Структура
@@ -39,6 +45,17 @@ npm run build:exe  # release/svoya-buzzer.exe
 
 В режиме разработки пульт — http://localhost:5173/host, экран игрока —
 http://<IP ноутбука>:5173/play.
+
+### Выпуск версии
+
+Поднимите `version` в `package.json`, закоммитьте и поставьте тег — GitHub Actions
+прогонит проверки, соберёт exe и опубликует релиз
+([.github/workflows/release.yml](.github/workflows/release.yml)):
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
 
 Переменные окружения сервера: `SVOYA_PORT` (порт, 8080), `SVOYA_HOST` (адрес, `0.0.0.0`),
 `SVOYA_DATA_DIR` (папка данных), `SVOYA_NO_BROWSER=1` (не открывать браузер при запуске exe).

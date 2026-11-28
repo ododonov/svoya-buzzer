@@ -1,0 +1,61 @@
+# Выпуск версии: на каждый тег vX.Y.Z собирается svoya-buzzer.exe и публикуется релиз.
+#   git tag v0.2.0
+#   git push origin v0.2.0
+# Последняя версия всегда скачивается по ссылке
+#   https://github.com/<владелец>/svoya-buzzer/releases/latest/download/svoya-buzzer.exe
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          # --build-sea появился в Node.js 25.5; версия Node определяет и движок внутри exe.
+          node-version: '26'
+          cache: npm
+
+      - name: Зависимости
+        run: npm ci
+
+      - name: Проверка типов
+        run: npm run typecheck
+
+      - name: Тесты
+        run: npm test
+
+      - name: Сборка exe
+        run: npm run build:exe
+
+      - name: Публикация релиза
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $notes = @"
+          ## Скачать
+
+          **[svoya-buzzer.exe](https://github.com/${{ github.repository }}/releases/download/$env:TAG/svoya-buzzer.exe)** — запустите, установка не нужна.
+          Первый запуск, брандмауэр и сеть — в файле **first-run.md** ниже.
+
+          Сборка: Node.js $(node --version), коммит ${{ github.sha }}.
+          "@
+          Set-Content -Path notes.md -Value $notes -Encoding utf8
+          Copy-Item docs/first-run.md release/first-run.md
+          gh release create $env:TAG `
+            release/svoya-buzzer.exe `
+            "release/first-run.md#Как запустить (first-run.md)" `
+            --title "Своя игра $env:TAG" `
+            --notes-file notes.md `
+            --generate-notes `
+            --verify-tag
