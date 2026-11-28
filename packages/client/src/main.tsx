@@ -1,13 +1,20 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { BoardPage } from './pages/BoardPage';
 import { HostPage } from './pages/HostPage';
 import { PlayerPage } from './pages/PlayerPage';
 import './styles.css';
+import './board.css';
 
-// Один бандл, два маршрута: /host — пульт ведущего, всё остальное — экран игрока.
-const isHost = window.location.pathname.startsWith('/host');
+// Один бандл, три маршрута: /host — пульт, /board — табло для проектора, всё остальное — экран игрока.
+const path = window.location.pathname;
+const Page = path.startsWith('/host') ? HostPage : path.startsWith('/board') ? BoardPage : PlayerPage;
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root not found');
 
-createRoot(root).render(<StrictMode>{isHost ? <HostPage /> : <PlayerPage />}</StrictMode>);
+createRoot(root).render(
+  <StrictMode>
+    <Page />
+  </StrictMode>,
+);

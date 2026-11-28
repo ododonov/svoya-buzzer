@@ -1,0 +1,458 @@
+/* ───────────── Табло для проектора (/board) ─────────────
+   Тёмный фон — лучше читается в затемнённом зале. Размеры в vh/vw:
+   экран может быть любым, от телевизора до проектора на стене. */
+
+body:has(.board) {
+  background: #0b1020;
+}
+body.hide-cursor,
+body.hide-cursor * {
+  cursor: none !important;
+}
+
+.board {
+  --fg: #f8fafc;
+  --muted: #94a3b8;
+  --card: #151c33;
+  --line: #24304f;
+  --blue: #3b82f6;
+  --green: #22c55e;
+  --red: #ef4444;
+  --gold: #facc15;
+  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
+  color: var(--fg);
+  background: radial-gradient(ellipse at top, #16204a 0%, #0b1020 70%);
+  display: flex;
+  flex-direction: column;
+  padding: 3vh 3vw;
+  gap: 3vh;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-offline {
+  position: fixed;
+  top: 1.5vh;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #facc15;
+  color: #422006;
+  padding: 0.8vh 1.6vw;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 2vh;
+  z-index: 10;
+}
+
+.board-fullscreen {
+  position: fixed;
+  right: 2vw;
+  bottom: 2vh;
+  font: inherit;
+  font-size: 1.8vh;
+  padding: 1vh 1.4vw;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgb(255 255 255 / 0.06);
+  color: var(--muted);
+  cursor: pointer;
+}
+body.hide-cursor .board-fullscreen {
+  opacity: 0;
+}
+
+.board-title {
+  font-size: 5vh;
+  font-weight: 800;
+}
+.board-sub {
+  font-size: 3vh;
+  color: var(--muted);
+}
+.board-hint {
+  font-size: 3vh;
+  color: var(--muted);
+  margin-top: auto;
+}
+
+/* Ожидание ведущего */
+.board-waiting {
+  margin: auto;
+  text-align: center;
+}
+.board-logo {
+  font-size: 14vh;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  background: linear-gradient(180deg, #fff, #93c5fd);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Лобби */
+.board-lobby {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5vw;
+  align-items: center;
+}
+.board-lobby-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2vh;
+}
+.board-lobby-qr img,
+.board-qr-empty {
+  height: 62vh;
+  aspect-ratio: 1;
+  border-radius: 2vh;
+  background: #fff;
+  padding: 1.5vh;
+  image-rendering: pixelated;
+}
+.board-qr-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #334155;
+  font-size: 4vh;
+}
+.board-link {
+  font: 700 3vh ui-monospace, monospace;
+}
+.board-lobby-side {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5vh;
+  height: 100%;
+  padding: 4vh 0;
+}
+.board-joined {
+  list-style: none;
+  margin: 2vh 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2vh;
+}
+.board-joined li {
+  font-size: 5vh;
+  font-weight: 800;
+  padding: 2.5vh 2vw;
+  border-radius: 2vh;
+  background: var(--card);
+  border: 2px solid var(--blue);
+  animation: board-pop 300ms ease-out;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-joined li.is-empty {
+  border: 2px dashed var(--line);
+  background: none;
+  color: #334155;
+  font-weight: 600;
+  animation: none;
+}
+.board-joined li.is-offline {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+/* Игра */
+.board-game {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3vh;
+  min-height: 0;
+}
+.board-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.board-header-title {
+  font-size: 3vh;
+  color: var(--muted);
+  font-weight: 600;
+}
+.board-mini-qr img {
+  height: 11vh;
+  aspect-ratio: 1;
+  background: #fff;
+  border-radius: 1vh;
+  padding: 0.5vh;
+  image-rendering: pixelated;
+  display: block;
+}
+
+.board-stage {
+  flex: 0 0 34vh;
+  border-radius: 3vh;
+  background: var(--card);
+  border: 2px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1vh;
+  text-align: center;
+  transition: background-color 150ms, border-color 150ms;
+}
+.board-stage-main {
+  font-size: 8vh;
+  font-weight: 800;
+}
+.board-stage.is-idle .board-stage-main {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 6vh;
+}
+.board-stage-label {
+  font-size: 3.5vh;
+  color: var(--muted);
+  font-weight: 600;
+}
+.board-stage-value {
+  font-size: 16vh;
+  font-weight: 900;
+  line-height: 1;
+}
+.board-stage-hint {
+  font-size: 3vh;
+  color: var(--muted);
+}
+.board-stage-timer {
+  font-size: 18vh;
+  font-weight: 900;
+  line-height: 1;
+}
+.board-stage-timer.small {
+  font-size: 9vh;
+}
+.board-stage-name {
+  font-size: 14vh;
+  font-weight: 900;
+  line-height: 1.05;
+}
+.board-stage.is-reading {
+  border-color: var(--blue);
+  background: #12204a;
+}
+.board-stage.is-countdown {
+  border-color: var(--blue);
+  background: #12204a;
+}
+.board-stage.is-countdown.is-low {
+  border-color: var(--red);
+  background: #3a1220;
+}
+.board-stage.is-countdown.is-low .board-stage-timer {
+  color: #fca5a5;
+  animation: board-pulse 1s ease-in-out infinite;
+}
+.board-stage.is-collecting {
+  border-color: var(--gold);
+}
+.board-stage.is-answering {
+  border-color: var(--green);
+  background: #0f2e22;
+}
+.board-stage.is-answering.is-timeout {
+  border-color: var(--red);
+  background: #3a1220;
+}
+
+.board-cards {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 4), 1fr);
+  gap: 2vw;
+  min-height: 0;
+}
+.board-cards.count-1 {
+  --cols: 1;
+}
+.board-cards.count-2 {
+  --cols: 2;
+}
+.board-cards.count-3 {
+  --cols: 3;
+}
+.board-card {
+  border-radius: 3vh;
+  background: var(--card);
+  border: 3px solid var(--line);
+  padding: 3vh 2vw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5vh;
+  min-width: 0;
+  transition:
+    border-color 150ms,
+    background-color 150ms,
+    opacity 150ms,
+    transform 150ms;
+}
+.board-card-name {
+  font-size: 5vh;
+  font-weight: 800;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-crown {
+  margin-left: 0.6vw;
+}
+.board-card-score {
+  font-size: 11vh;
+  font-weight: 900;
+  line-height: 1;
+  animation: board-pop 400ms ease-out;
+}
+.board-badge {
+  font-size: 3.2vh;
+  font-weight: 800;
+  padding: 0.6vh 1.6vw;
+  border-radius: 999px;
+  min-height: 5vh;
+  display: flex;
+  align-items: center;
+}
+.board-badge.is-empty {
+  visibility: hidden;
+}
+
+.board-card.is-answering {
+  border-color: var(--green);
+  background: #0f2e22;
+  transform: scale(1.04);
+}
+.board-card.is-answering .board-badge {
+  background: var(--green);
+  color: #052e16;
+}
+.board-card.is-correct {
+  border-color: var(--gold);
+}
+.board-card.is-correct .board-badge {
+  background: var(--gold);
+  color: #422006;
+}
+.board-card.is-wrong {
+  border-color: var(--red);
+}
+.board-card.is-wrong .board-badge {
+  background: var(--red);
+  color: #fff;
+}
+.board-card.is-answered {
+  opacity: 0.45;
+}
+.board-card.is-answered .board-badge,
+.board-card.is-offline .board-badge {
+  background: var(--line);
+  color: var(--muted);
+}
+.board-card.is-offline .board-card-name {
+  color: var(--muted);
+}
+
+.board-buzz-order {
+  display: flex;
+  justify-content: center;
+  gap: 3vw;
+  font-size: 2.8vh;
+  color: var(--muted);
+}
+.board-buzz-order span:first-child {
+  color: var(--fg);
+  font-weight: 700;
+}
+.board-buzz-order em {
+  font-style: normal;
+  opacity: 0.8;
+}
+
+/* Итоги */
+.board-results {
+  margin: auto;
+  width: min(70vw, 1200px);
+  display: flex;
+  flex-direction: column;
+  gap: 4vh;
+  text-align: center;
+}
+.board-results ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2vh;
+}
+.board-results li {
+  display: grid;
+  grid-template-columns: 10vh 1fr auto;
+  align-items: center;
+  gap: 2vw;
+  padding: 2.5vh 3vw;
+  border-radius: 2.5vh;
+  background: var(--card);
+  font-size: 6vh;
+  font-weight: 800;
+  animation: board-pop 400ms ease-out both;
+}
+.board-results li:nth-child(2) {
+  animation-delay: 150ms;
+}
+.board-results li:nth-child(3) {
+  animation-delay: 300ms;
+}
+.board-results li:nth-child(4) {
+  animation-delay: 450ms;
+}
+.board-results li.place-1 {
+  background: linear-gradient(90deg, #4a3b06, #151c33);
+  border: 3px solid var(--gold);
+  font-size: 7.5vh;
+}
+.board-results-place {
+  color: var(--muted);
+}
+.board-results-name {
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Только масштаб, без прозрачности: если браузер приостановит анимацию
+   (вкладка в фоне), текст не останется полупрозрачным. */
+@keyframes board-pop {
+  from {
+    transform: scale(0.85);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes board-pulse {
+  50% {
+    transform: scale(1.08);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

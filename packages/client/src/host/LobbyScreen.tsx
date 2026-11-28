@@ -1,35 +1,15 @@
 import { CLOCK_SYNC, MAX_PLAYERS, MIN_PLAYERS, valueButtons, type HostPlayer, type HostView } from '@svoya/shared';
-import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
+import { useLanAddresses, useQr } from '../board/useJoinLink';
 import { PlayerDialog } from './PlayerDialogs';
 import { SettingsDialog } from './SettingsForm';
 import { unlockAudio } from './sound';
 import type { HostApi } from './useHost';
 
-interface LanAddress {
-  name: string;
-  address: string;
-}
-
-/** Виртуальные адаптеры (WSL, Hyper-V, VirtualBox) телефонам недоступны — ставим их в конец. */
-const isVirtual = (a: LanAddress) => /vEthernet|WSL|Hyper-V|VirtualBox|VMware|Loopback/i.test(a.name);
-
-function useLanAddresses(): LanAddress[] {
-  const [list, setList] = useState<LanAddress[]>([]);
-  useEffect(() => {
-    fetch('/api/lan')
-      .then((r) => r.json() as Promise<{ addresses: LanAddress[] }>)
-      .then(({ addresses }) => setList([...addresses].sort((a, b) => Number(isVirtual(a)) - Number(isVirtual(b)))))
-      .catch(() => setList([]));
-  }, []);
-  return list;
-}
-
 /** Экран «Лобби» (7.1): QR-код и ссылка, подключившиеся игроки, настройки, старт. */
 export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
   const lan = useLanAddresses();
   const [selected, setSelected] = useState<string | null>(null);
-  const [qr, setQr] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editing, setEditing] = useState<HostPlayer | null>(null);
 
@@ -37,13 +17,13 @@ export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
   // Порт тот же, что у пульта: в разработке это Vite, в сборке — сам сервер.
   const port = window.location.port ? `:${window.location.port}` : '';
   const link = address ? `http://${address}${port}/play` : null;
+  const qr = useQr(link, 320);
 
+  // Табло на проекторе показывает тот же QR-код, что выбран здесь.
+  const { send, status } = api;
   useEffect(() => {
-    if (!link) return;
-    QRCode.toDataURL(link, { margin: 1, width: 320, errorCorrectionLevel: 'M' })
-      .then(setQr)
-      .catch(() => setQr(null));
-  }, [link]);
+    if (link && status === 'open') send({ type: 'setJoinUrl', url: link });
+  }, [link, status, send]);
 
   const enough = view.players.length >= MIN_PLAYERS;
   const s = view.settings;

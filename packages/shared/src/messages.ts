@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { PLAYER_NAME_MAX, PLAYER_NAME_MIN } from './constants';
 import { GameSettingsPatchSchema, GameSettingsSchema, ValueSchema } from './settings';
-import { HostViewSchema, PlayerIdSchema, PlayerViewSchema } from './state';
+import { BoardViewSchema, HostViewSchema, PlayerIdSchema, PlayerViewSchema } from './state';
 
 /** Имя игрока: обрезаются пробелы по краям, 1–20 символов (F2). */
 export const PlayerNameSchema = z.string().trim().min(PLAYER_NAME_MIN).max(PLAYER_NAME_MAX);
@@ -31,7 +31,16 @@ export const BuzzMsg = z.object({
   tServer: z.number(),
 });
 
+/** Табло на проекторе: подписаться на снимки для зала (без авторизации, только чтение). */
+export const WatchMsg = z.object({ type: z.literal('watch') });
+
 /* ───────────── Ведущий → сервер ───────────── */
+
+/** Ссылка для подключения игроков, выбранная на пульте, — чтобы QR на табло совпадал. */
+export const SetJoinUrlMsg = z.object({
+  type: z.literal('setJoinUrl'),
+  url: z.url({ protocol: /^https?$/ }).max(200),
+});
 
 /** Авторизация пульта: токен выдаётся только по HTTP с localhost. */
 export const HostAuthMsg = z.object({
@@ -97,11 +106,12 @@ export const UndoMsg = z.object({ type: z.literal('undo') });
 
 export const FinishGameMsg = z.object({ type: z.literal('finishGame') });
 
-export const PlayerMessageSchema = z.discriminatedUnion('type', [JoinMsg, PingMsg, BuzzMsg]);
+export const PlayerMessageSchema = z.discriminatedUnion('type', [JoinMsg, PingMsg, BuzzMsg, WatchMsg]);
 export type PlayerMessage = z.infer<typeof PlayerMessageSchema>;
 
 export const HostMessageSchema = z.discriminatedUnion('type', [
   HostAuthMsg,
+  SetJoinUrlMsg,
   CreateGameMsg,
   UpdateSettingsMsg,
   StartGameMsg,
@@ -122,7 +132,9 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
   JoinMsg,
   PingMsg,
   BuzzMsg,
+  WatchMsg,
   HostAuthMsg,
+  SetJoinUrlMsg,
   CreateGameMsg,
   UpdateSettingsMsg,
   StartGameMsg,
@@ -141,6 +153,7 @@ export type ClientMessageType = ClientMessage['type'];
 
 /** Типы сообщений, которые принимаются только от авторизованного пульта. */
 export const HOST_ONLY_TYPES: ReadonlySet<ClientMessageType> = new Set<Exclude<HostMessage['type'], 'hostAuth'>>([
+  'setJoinUrl',
   'createGame',
   'updateSettings',
   'startGame',
@@ -190,7 +203,7 @@ export const BuzzResultMsg = z.object({
 
 export const StateMsg = z.object({
   type: z.literal('state'),
-  view: z.discriminatedUnion('role', [HostViewSchema, PlayerViewSchema]),
+  view: z.discriminatedUnion('role', [HostViewSchema, PlayerViewSchema, BoardViewSchema]),
 });
 
 export const ErrorCodeSchema = z.enum([

@@ -114,7 +114,14 @@ export function GameScreen({ api, view }: { api: HostApi; view: HostView }) {
             title="Изменить счёт или имя"
           >
             <span className="card-name">{p.name}</span>
-            <span className="card-score">{p.score}</span>
+            <span className="card-score">
+              {p.score}{' '}
+              {p.outcome && (
+                <span className={`card-outcome is-${p.outcome.result}`}>
+                  {p.outcome.delta > 0 ? `+${p.outcome.delta}` : p.outcome.delta === 0 ? 'мимо' : p.outcome.delta}
+                </span>
+              )}
+            </span>
             <span className={`card-status${p.rttMs !== null && p.rttMs > CLOCK_SYNC.highRttWarnMs ? ' ping-bad' : ''}`}>
               <span className={`dot${p.connected ? ' dot-on' : ''}`} />
               {p.connected ? (p.rttMs === null ? 'на связи' : `${Math.round(p.rttMs)} мс`) : 'нет связи'}

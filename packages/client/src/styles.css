@@ -57,8 +57,22 @@ body {
   color: #6b6b6b;
   margin-right: auto;
 }
-.host-top .badge {
+.host-top .board-open {
   margin-left: auto;
+}
+.card-outcome {
+  font-size: 14px;
+  font-weight: 800;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+.card-outcome.is-correct {
+  background: #fef9c3;
+  color: #854d0e;
+}
+.card-outcome.is-wrong {
+  background: #fee2e2;
+  color: #991b1b;
 }
 
 .host button,

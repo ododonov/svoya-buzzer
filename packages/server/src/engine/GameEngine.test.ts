@@ -397,6 +397,65 @@ describe('счёт', () => {
   });
 });
 
+describe('итоги по вопросу и табло', () => {
+  it('«плюсанулся» и «минусанулся» видны до следующего вопроса', () => {
+    let q = openQuestion(300);
+    press(ids.a, q);
+    vt.advance(200);
+    must(engine.judge('wrong'));
+    q = host().question!.questionId;
+    vt.advance(ARM_DELAY_MS);
+    press(ids.b, q);
+    vt.advance(200);
+    must(engine.judge('correct'));
+    const outcomes = Object.fromEntries(host().players.map((p) => [p.name, p.outcome]));
+    expect(outcomes).toEqual({
+      Аня: { result: 'wrong', delta: -300 },
+      Борис: { result: 'correct', delta: 300 },
+      Вика: null,
+    });
+    // Вопрос закрыт, итоги ещё на экране; новый вопрос их сбрасывает.
+    expect(host().phase).toBe('idle');
+    openQuestion(100);
+    expect(host().players.every((p) => p.outcome === null)).toBe(true);
+  });
+
+  it('отмена убирает итог игрока', () => {
+    const q = openQuestion(200);
+    press(ids.c, q);
+    vt.advance(200);
+    must(engine.judge('correct'));
+    must(engine.undo());
+    expect(host().players.find((p) => p.id === ids.c)?.outcome).toBeNull();
+  });
+
+  it('без минусов неверный ответ показывается как промах с нулём', () => {
+    must(engine.updateSettings({ penaltyMode: 'none' }));
+    const q = openQuestion(200);
+    press(ids.a, q);
+    vt.advance(200);
+    must(engine.judge('wrong'));
+    expect(host().players.find((p) => p.id === ids.a)?.outcome).toEqual({ result: 'wrong', delta: 0 });
+  });
+
+  it('снимок табло без пингов и служебных полей', () => {
+    const q = openQuestion(400);
+    press(ids.b, q);
+    vt.advance(200);
+    const b = engine.boardView('http://192.168.0.10:8080/play');
+    expect(b).toMatchObject({
+      role: 'board',
+      phase: 'answering',
+      joinUrl: 'http://192.168.0.10:8080/play',
+      question: { value: 400, answeringPlayerId: ids.b },
+      buzzLog: [{ playerId: ids.b, lagMs: 0 }],
+    });
+    expect(b.players[0]).not.toHaveProperty('rttMs');
+    expect(b.question).not.toHaveProperty('questionId');
+    expect(b).not.toHaveProperty('settings');
+  });
+});
+
 describe('восстановление после перезапуска', () => {
   it('снимок переносит игроков, счёт, настройки и историю отмены', () => {
     must(engine.updateSettings({ valueStep: 200, penaltyMode: 'half' }));

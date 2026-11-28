@@ -12,6 +12,7 @@ import type { Clock, EngineEvent, GameEngine, Result } from './engine';
 type Conn =
   | { role: 'anon'; buzzTimes: number[] }
   | { role: 'host'; buzzTimes: number[] }
+  | { role: 'board'; buzzTimes: number[] }
   | { role: 'player'; playerId: string; buzzTimes: number[] };
 
 /**
@@ -20,6 +21,8 @@ type Conn =
  */
 export class Gateway {
   private readonly conns = new Map<WebSocket, Conn>();
+  /** Ссылка для QR на табло, выбранная на пульте (сетевой адаптер). */
+  private joinUrl: string | null = null;
 
   constructor(
     wss: WebSocketServer,
@@ -60,6 +63,18 @@ export class Gateway {
       case 'ping':
         this.send(ws, { type: 'pong', t0: msg.t0, ts: this.clock.now() });
         if (conn.role === 'player' && msg.rtt !== undefined) this.engine.reportRtt(conn.playerId, msg.rtt);
+        return;
+
+      case 'watch':
+        if (conn.role === 'host' || conn.role === 'player') return this.error(ws, 'bad_message', 'already joined');
+        this.conns.set(ws, { role: 'board', buzzTimes: [] });
+        this.send(ws, { type: 'state', view: this.engine.boardView(this.joinUrl) });
+        return;
+
+      case 'setJoinUrl':
+        if (this.joinUrl === msg.url) return;
+        this.joinUrl = msg.url;
+        this.broadcastBoards();
         return;
 
       case 'hostAuth':
@@ -163,6 +178,16 @@ export class Gateway {
     for (const [ws, conn] of this.conns) {
       if (conn.role === 'host') this.send(ws, { type: 'state', view: hostView });
       else if (conn.role === 'player') this.sendPlayerState(ws, conn.playerId);
+    }
+    this.broadcastBoards();
+  }
+
+  private broadcastBoards(): void {
+    let view: ReturnType<GameEngine['boardView']> | null = null;
+    for (const [ws, conn] of this.conns) {
+      if (conn.role !== 'board') continue;
+      view ??= this.engine.boardView(this.joinUrl);
+      this.send(ws, { type: 'state', view });
     }
   }
 

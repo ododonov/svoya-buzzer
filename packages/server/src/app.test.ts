@@ -1,5 +1,5 @@
 import type { AddressInfo } from 'node:net';
-import { parseServerMessage, type HostView, type PlayerView, type ServerMessage } from '@svoya/shared';
+import { parseServerMessage, type BoardView, type HostView, type PlayerView, type ServerMessage } from '@svoya/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { createApp, type App } from './app';
@@ -72,7 +72,7 @@ class TestClient {
   }
 
   /** Ждёт снимок, удовлетворяющий условию. */
-  async state<V extends HostView | PlayerView>(pred: (v: V) => boolean): Promise<V> {
+  async state<V extends HostView | PlayerView | BoardView>(pred: (v: V) => boolean): Promise<V> {
     const m = await this.waitFor((m) => m.type === 'state' && pred(m.view as V));
     return (m as Extract<ServerMessage, { type: 'state' }>).view as V;
   }
@@ -187,6 +187,26 @@ describe('WebSocket-шлюз', () => {
     const p = await playerClient('Спамер');
     for (let i = 0; i < 25; i++) p.c.send({ type: 'buzz', questionId: 'x', tServer: 0 });
     expect(await p.c.waitFor((m) => m.type === 'error' && m.code === 'rate_limited')).toBeTruthy();
+  });
+});
+
+describe('табло', () => {
+  it('получает снимки без авторизации, видит выбранную ссылку и не может управлять', async () => {
+    const board = await TestClient.connect();
+    board.send({ type: 'watch' });
+    expect(await board.state<BoardView>((v) => v.role === 'board')).toMatchObject({ gameId: null, joinUrl: null });
+
+    const host = await hostClient();
+    host.send({ type: 'setJoinUrl', url: 'http://192.168.1.5:8080/play' });
+    host.send({ type: 'createGame', title: 'Табло' });
+    const lobby = await board.state<BoardView>((v) => v.role === 'board' && v.gameId !== null);
+    expect(lobby).toMatchObject({ title: 'Табло', joinUrl: 'http://192.168.1.5:8080/play' });
+
+    await playerClient('Аня');
+    expect(await board.state<BoardView>((v) => v.role === 'board' && v.players.length === 1)).toBeTruthy();
+
+    board.send({ type: 'startGame' });
+    expect(await board.waitFor((m) => m.type === 'error')).toMatchObject({ code: 'unauthorized' });
   });
 });
 

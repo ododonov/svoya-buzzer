@@ -45,6 +45,14 @@ export function HostPage() {
       <header className="host-top">
         <h1>Своя игра · пульт</h1>
         {view?.gameId && view.phase !== 'lobby' && <span className="host-title">{view.title}</span>}
+        <button
+          type="button"
+          className="link board-open"
+          title="Открыть табло в новом окне — перетащите его на проектор и включите полный экран"
+          onClick={() => window.open('/board', 'svoya-board', 'popup,width=1280,height=720')}
+        >
+          Табло для проектора ↗
+        </button>
         <ConnectionBadge status={api.status} rtt={rtt} />
       </header>
       {view?.recovered && (

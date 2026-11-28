@@ -36,8 +36,14 @@ export const HostPlayerSchema = z.object({
   rttMs: z.number().nullable(),
   /** Уже отвечал на текущий вопрос (после «Неверно»). */
   answered: z.boolean(),
+  /**
+   * Итог игрока по текущему (или только что закрытому) вопросу: «плюсанулся» или
+   * «минусанулся» и на сколько. Сбрасывается, когда открывается следующий вопрос.
+   */
+  outcome: z.object({ result: z.enum(['correct', 'wrong']), delta: z.number().int() }).nullable(),
 });
 export type HostPlayer = z.infer<typeof HostPlayerSchema>;
+export type PlayerOutcome = NonNullable<HostPlayer['outcome']>;
 
 /** Текущий вопрос; null между вопросами. */
 export const QuestionViewSchema = z.object({
@@ -82,6 +88,24 @@ export const HostViewSchema = z.object({
   recovered: z.boolean(),
 });
 export type HostView = z.infer<typeof HostViewSchema>;
+
+/**
+ * Снимок для табло на проекторе (/board, F14): только то, что видно всему залу —
+ * без пингов игроков, настроек и служебных полей пульта.
+ */
+export const BoardViewSchema = z.object({
+  role: z.literal('board'),
+  version: z.number().int().nonnegative(),
+  gameId: z.string().nullable(),
+  title: z.string(),
+  phase: PhaseSchema,
+  /** Ссылка для QR-кода, выбранная на пульте; null — табло выберет адрес само. */
+  joinUrl: z.string().nullable(),
+  players: z.array(HostPlayerSchema.omit({ rttMs: true })),
+  question: QuestionViewSchema.omit({ questionId: true, tOpen: true }).nullable(),
+  buzzLog: z.array(BuzzLogEntrySchema.pick({ playerId: true, lagMs: true })),
+});
+export type BoardView = z.infer<typeof BoardViewSchema>;
 
 /** Урезанный снимок для телефона игрока. */
 export const PlayerViewSchema = z.object({

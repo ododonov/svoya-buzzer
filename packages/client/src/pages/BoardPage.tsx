@@ -1,0 +1,250 @@
+import { MAX_PLAYERS, type BoardView } from '@svoya/shared';
+import { useEffect, useState } from 'react';
+import { badgeOf, leaderId, rank, useBoard, type PlayerBadge } from '../board/useBoard';
+import { useJoinLink, useQr } from '../board/useJoinLink';
+import { useSecondsLeft } from '../host/Countdown';
+import type { Connection } from '../net/Connection';
+import { useConnection, useConnectionStatus } from '../net/useConnection';
+
+/**
+ * Табло для проектора (/board, F14): в лобби — QR-код и подключившиеся игроки,
+ * во время игры — счёт, статусы игроков и отсчёт, в конце — итоги.
+ * Только показывает: управлять игрой с табло нельзя.
+ */
+export function BoardPage() {
+  const conn = useConnection();
+  const status = useConnectionStatus(conn);
+  const view = useBoard(conn);
+  useIdleCursor();
+
+  let body;
+  if (!view || view.gameId === null) body = <Waiting />;
+  else if (view.phase === 'lobby') body = <Lobby view={view} />;
+  else if (view.phase === 'finished') body = <Results view={view} />;
+  else body = <Game conn={conn} view={view} />;
+
+  return (
+    <main className="board">
+      {status !== 'open' && <div className="board-offline">Нет связи с сервером…</div>}
+      {body}
+      <FullscreenButton />
+    </main>
+  );
+}
+
+function Waiting() {
+  return (
+    <div className="board-waiting">
+      <div className="board-logo">Своя игра</div>
+      <div className="board-sub">Ждём ведущего</div>
+    </div>
+  );
+}
+
+function Lobby({ view }: { view: BoardView }) {
+  const link = useJoinLink(view.joinUrl);
+  const qr = useQr(link, 640);
+  return (
+    <div className="board-lobby">
+      <section className="board-lobby-qr">
+        {qr ? <img src={qr} alt="QR-код для входа в игру" /> : <div className="board-qr-empty">Нет сети</div>}
+        {link && <div className="board-link">{link}</div>}
+      </section>
+      <section className="board-lobby-side">
+        <div className="board-title">{view.title}</div>
+        <div className="board-sub">Наведите камеру телефона на QR-код и введите имя</div>
+        <ul className="board-joined">
+          {view.players.map((p) => (
+            <li key={p.id} className={p.connected ? '' : 'is-offline'}>
+              {p.name}
+            </li>
+          ))}
+          {Array.from({ length: Math.max(0, MAX_PLAYERS - view.players.length) }, (_, i) => (
+            <li key={`empty-${i}`} className="is-empty">
+              свободно
+            </li>
+          ))}
+        </ul>
+        <div className="board-hint">Ждём начала игры</div>
+      </section>
+    </div>
+  );
+}
+
+function Game({ conn, view }: { conn: Connection; view: BoardView }) {
+  const q = view.question;
+  const answeringId = q?.answeringPlayerId ?? null;
+  const leader = leaderId(view.players);
+  const nameOf = (id: string) => view.players.find((p) => p.id === id)?.name ?? '—';
+  const link = useJoinLink(view.joinUrl);
+  const qr = useQr(link, 240);
+
+  return (
+    <div className="board-game">
+      <header className="board-header">
+        <span className="board-header-title">{view.title}</span>
+        {qr && (
+          <span className="board-mini-qr" title={link ?? ''}>
+            <img src={qr} alt="QR-код для входа" />
+          </span>
+        )}
+      </header>
+
+      <Stage conn={conn} view={view} nameOf={nameOf} />
+
+      <section className={`board-cards count-${view.players.length}`}>
+        {view.players.map((p) => {
+          const badge = badgeOf(p, answeringId);
+          return (
+            <div key={p.id} className={`board-card ${badge ? `is-${badge.kind}` : ''}`}>
+              <div className="board-card-name">
+                {p.name}
+                {p.id === leader && <span className="board-crown" aria-label="лидер">👑</span>}
+              </div>
+              <div className="board-card-score" key={p.score}>
+                {p.score}
+              </div>
+              <Badge badge={badge} />
+            </div>
+          );
+        })}
+      </section>
+
+      {view.phase === 'answering' && view.buzzLog.length > 1 && (
+        <div className="board-buzz-order">
+          {view.buzzLog.map((l, i) => (
+            <span key={l.playerId}>
+              {nameOf(l.playerId)}
+              {i > 0 && <em> +{Math.round(l.lagMs)} мс</em>}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Stage({ conn, view, nameOf }: { conn: Connection; view: BoardView; nameOf: (id: string) => string }) {
+  const q = view.question;
+  const buzzLeft = useSecondsLeft(conn, view.phase === 'armed' ? (q?.buzzDeadline ?? null) : null);
+  const answerLeft = useSecondsLeft(conn, view.phase === 'answering' ? (q?.answerDeadline ?? null) : null);
+
+  if (view.phase === 'idle' || !q) {
+    return (
+      <section className="board-stage is-idle">
+        <div className="board-stage-main">Ждём вопрос</div>
+      </section>
+    );
+  }
+  if (view.phase === 'armed' && !q.countdownStarted) {
+    return (
+      <section className="board-stage is-reading">
+        <div className="board-stage-label">Вопрос за</div>
+        <div className="board-stage-value">{q.value}</div>
+        <div className="board-stage-hint">Кнопки открыты — жмите, когда знаете ответ</div>
+      </section>
+    );
+  }
+  if (view.phase === 'armed') {
+    return (
+      <section className={`board-stage is-countdown${buzzLeft !== null && buzzLeft <= 3 ? ' is-low' : ''}`}>
+        <div className="board-stage-label">Вопрос за {q.value} · время пошло</div>
+        <div className="board-stage-timer">{buzzLeft === null ? '∞' : Math.ceil(buzzLeft)}</div>
+      </section>
+    );
+  }
+  if (view.phase === 'collecting') {
+    return (
+      <section className="board-stage is-collecting">
+        <div className="board-stage-main">Кто первый?..</div>
+      </section>
+    );
+  }
+  return (
+    <section className={`board-stage is-answering${q.answerTimedOut ? ' is-timeout' : ''}`}>
+      <div className="board-stage-label">Отвечает · {q.value}</div>
+      <div className="board-stage-name">{q.answeringPlayerId ? nameOf(q.answeringPlayerId) : ''}</div>
+      {q.answerTimedOut ? (
+        <div className="board-stage-hint">Время вышло</div>
+      ) : (
+        answerLeft !== null && <div className="board-stage-timer small">{Math.ceil(answerLeft)}</div>
+      )}
+    </section>
+  );
+}
+
+function Badge({ badge }: { badge: PlayerBadge }) {
+  if (!badge) return <div className="board-badge is-empty" />;
+  switch (badge.kind) {
+    case 'answering':
+      return <div className="board-badge">отвечает</div>;
+    case 'correct':
+      return <div className="board-badge">+{badge.delta}</div>;
+    case 'wrong':
+      return <div className="board-badge">{badge.delta === 0 ? 'мимо' : badge.delta}</div>;
+    case 'answered':
+      return <div className="board-badge">уже отвечал</div>;
+    case 'offline':
+      return <div className="board-badge">нет связи</div>;
+  }
+}
+
+function Results({ view }: { view: BoardView }) {
+  const rows = rank(view.players);
+  return (
+    <div className="board-results">
+      <div className="board-title">Итоги · {view.title}</div>
+      <ol>
+        {rows.map((p) => (
+          <li key={p.id} className={`place-${p.place}`}>
+            <span className="board-results-place">{p.place}</span>
+            <span className="board-results-name">
+              {p.name}
+              {p.place === 1 && ' 🏆'}
+            </span>
+            <span className="board-results-score">{p.score}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** Кнопка полноэкранного режима; прячется в полноэкранном режиме. */
+function FullscreenButton() {
+  const [full, setFull] = useState(() => document.fullscreenElement !== null);
+  useEffect(() => {
+    const on = () => setFull(document.fullscreenElement !== null);
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
+  }, []);
+  if (full || !document.fullscreenEnabled) return null;
+  return (
+    <button
+      type="button"
+      className="board-fullscreen"
+      onClick={() => void document.documentElement.requestFullscreen().catch(() => {})}
+    >
+      Во весь экран
+    </button>
+  );
+}
+
+/** Курсор мыши не маячит на проекторе: прячется после 3 секунд без движения. */
+function useIdleCursor(): void {
+  useEffect(() => {
+    let t: number | undefined;
+    const show = () => {
+      document.body.classList.remove('hide-cursor');
+      window.clearTimeout(t);
+      t = window.setTimeout(() => document.body.classList.add('hide-cursor'), 3000);
+    };
+    show();
+    window.addEventListener('mousemove', show);
+    return () => {
+      window.removeEventListener('mousemove', show);
+      window.clearTimeout(t);
+      document.body.classList.remove('hide-cursor');
+    };
+  }, []);
+}

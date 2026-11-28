@@ -12,6 +12,8 @@ import {
   type GameSettingsPatch,
   type HostView,
   type Phase,
+  type BoardView,
+  type PlayerOutcome,
   type PlayerView,
   type Verdict,
 } from '@svoya/shared';
@@ -75,6 +77,8 @@ interface Game {
   nextAttemptNo: number;
   /** Восстановлена после перезапуска; снимается при открытии следующего вопроса. */
   recovered: boolean;
+  /** Итоги игроков по текущему или только что закрытому вопросу (+/− для табло). */
+  outcomes: Map<string, PlayerOutcome>;
 }
 
 /** То, что пишется на диск после каждого изменения (раздел 9, таблица snapshots). */
@@ -159,6 +163,7 @@ export class GameEngine {
       nextEventId: 1,
       nextAttemptNo: 1,
       recovered: false,
+      outcomes: new Map(),
     };
     this.emit({ type: 'gameCreated', gameId: id });
     this.changed();
@@ -245,6 +250,7 @@ export class GameEngine {
       nextEventId: s.game.nextEventId,
       nextAttemptNo: s.game.nextAttemptNo,
       recovered: true,
+      outcomes: new Map(),
     };
     // Версия продолжает расти, чтобы клиенты не отбросили новые снимки как устаревшие.
     this.version = s.version + 1;
@@ -367,6 +373,7 @@ export class GameEngine {
     if (g.phase !== 'idle') return fail('invalid_phase', 'Номинал выбирается во время игры');
     g.value = value;
     g.recovered = false;
+    g.outcomes.clear();
     const attempt = this.newAttempt(g, false);
     g.question = { value, answered: new Set(), attempt, countdownStarted: false };
     this.armAttempt(g, attempt);
@@ -446,6 +453,7 @@ export class GameEngine {
 
     if (verdict === 'correct') {
       this.addEvent(g, answering, q.value, 'correct', q.value);
+      g.outcomes.set(answering, { result: 'correct', delta: q.value });
       this.closeQuestion(g);
     } else if (verdict === 'void') {
       this.closeQuestion(g);
@@ -453,6 +461,7 @@ export class GameEngine {
       // Штраф по режиму минусов; при «без минусов» в журнал ничего не пишется.
       const penalty = penaltyFor(q.value, g.settings.penaltyMode);
       if (penalty > 0) this.addEvent(g, answering, -penalty, 'wrong', q.value);
+      g.outcomes.set(answering, { result: 'wrong', delta: 0 - penalty });
       q.answered.add(answering);
       if (this.eligibleIds(g).length > 0) {
         // Кнопки открываются снова для тех, кто ещё не отвечал (F9). Если вопрос
@@ -500,6 +509,8 @@ export class GameEngine {
     if (!target) return fail('invalid_phase', 'Нечего отменять');
     const undo = this.addEvent(g, target.playerId, -target.delta, 'undo', target.value);
     undo.undoes = target.id;
+    // Отменённый ответ больше не показываем как «плюс» или «минус».
+    g.outcomes.delete(target.playerId);
     target.undoneBy = undo.id;
     this.changed();
     return okVoid();
@@ -552,6 +563,7 @@ export class GameEngine {
         connected: p.connected,
         rttMs: p.rttMs,
         answered: q?.answered.has(p.id) ?? false,
+        outcome: g.outcomes.get(p.id) ?? null,
       })),
       question:
         q && a
@@ -569,6 +581,31 @@ export class GameEngine {
       buzzLog: g.lastLog,
       canUndo: g.phase === 'idle' && this.lastUndoable(g) !== null,
       recovered: g.recovered,
+    };
+  }
+
+  /** Снимок для табло на проекторе (F14): то же, что у пульта, без служебных полей. */
+  boardView(joinUrl: string | null): BoardView {
+    const h = this.hostView();
+    return {
+      role: 'board',
+      version: h.version,
+      gameId: h.gameId,
+      title: h.title,
+      phase: h.phase,
+      joinUrl,
+      players: h.players.map(({ rttMs: _rtt, ...p }) => p),
+      question: h.question
+        ? {
+            value: h.question.value,
+            countdownStarted: h.question.countdownStarted,
+            buzzDeadline: h.question.buzzDeadline,
+            answeringPlayerId: h.question.answeringPlayerId,
+            answerDeadline: h.question.answerDeadline,
+            answerTimedOut: h.question.answerTimedOut,
+          }
+        : null,
+      buzzLog: h.buzzLog.map(({ playerId, lagMs }) => ({ playerId, lagMs })),
     };
   }
 
