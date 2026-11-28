@@ -1,0 +1,64 @@
+import { useEffect, useState } from 'react';
+import { ConnectionBadge } from '../ConnectionBadge';
+import { GameScreen } from '../host/GameScreen';
+import { LobbyScreen } from '../host/LobbyScreen';
+import { NewGameScreen } from '../host/NewGameScreen';
+import { ResultsScreen } from '../host/ResultsScreen';
+import { unlockAudio } from '../host/sound';
+import { useHost } from '../host/useHost';
+import { useRtt } from '../net/useConnection';
+
+/** Пульт ведущего (7.1). Экран выбирается по фазе игры на сервере. */
+export function HostPage() {
+  const api = useHost();
+  const rtt = useRtt(api.conn);
+  const { view } = api;
+  const [newGameForm, setNewGameForm] = useState(false);
+
+  // Браузер разрешает звук только после жеста: открываем его при первом клике или клавише.
+  useEffect(() => {
+    const unlock = () => unlockAudio();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  // Форма новой игры закрывается, как только игра создана.
+  const gameId = view?.gameId ?? null;
+  useEffect(() => setNewGameForm(false), [gameId]);
+
+  let body;
+  if (api.authError) body = <div className="panel error-panel">{api.authError}</div>;
+  else if (!view) body = <div className="panel muted">Подключаемся к серверу…</div>;
+  else if (view.gameId === null) body = <NewGameScreen api={api} />;
+  else if (newGameForm) body = <NewGameScreen api={api} onCancel={() => setNewGameForm(false)} />;
+  else if (view.phase === 'lobby') body = <LobbyScreen api={api} view={view} />;
+  else if (view.phase === 'finished')
+    body = <ResultsScreen api={api} view={view} onNewGame={() => setNewGameForm(true)} />;
+  else body = <GameScreen api={api} view={view} />;
+
+  return (
+    <main className="host">
+      <header className="host-top">
+        <h1>Своя игра · пульт</h1>
+        {view?.gameId && view.phase !== 'lobby' && <span className="host-title">{view.title}</span>}
+        <ConnectionBadge status={api.status} rtt={rtt} />
+      </header>
+      {view?.recovered && (
+        <div className="recovered-banner" role="status">
+          Сервер был перезапущен — игра восстановлена со счётом. Вопрос, который шёл в этот момент, сброшен; телефоны
+          переподключатся сами.
+        </div>
+      )}
+      {body}
+      {api.toast && (
+        <div className="toast" role="status" key={api.toast.id}>
+          {api.toast.text}
+        </div>
+      )}
+    </main>
+  );
+}

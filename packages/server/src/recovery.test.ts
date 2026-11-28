@@ -1,0 +1,136 @@
+/**
+ * Критерий приёмки: принудительное завершение сервера и повторный запуск
+ * восстанавливают игру со счётом; игрок возвращается по своему токену.
+ */
+import { mkdtempSync, rmSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseServerMessage, type HostView, type PlayerView, type ServerMessage } from '@svoya/shared';
+import { afterEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { createApp, type App } from './app';
+import { Storage } from './storage';
+
+const dir = mkdtempSync(join(tmpdir(), 'svoya-test-'));
+const opened: { app: App; storage: Storage }[] = [];
+
+afterEach(async () => {
+  for (const { app, storage } of opened.splice(0)) {
+    await app.close().catch(() => {});
+    storage.close();
+  }
+});
+
+async function start(file: string) {
+  const storage = new Storage(file);
+  const app = createApp({ storage });
+  await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r));
+  opened.push({ app, storage });
+  const { port } = app.server.address() as AddressInfo;
+  return { app, storage, base: `127.0.0.1:${port}` };
+}
+
+function client(base: string) {
+  const ws = new WebSocket(`ws://${base}/ws`);
+  const inbox: ServerMessage[] = [];
+  ws.on('message', (d) => {
+    const r = parseServerMessage(d.toString());
+    if (r.ok) inbox.push(r.msg);
+  });
+  const opened = new Promise<void>((r) => ws.once('open', () => r()));
+  const waitFor = async (pred: (m: ServerMessage) => boolean, ms = 2000) => {
+    const t0 = Date.now();
+    for (;;) {
+      const m = inbox.find(pred);
+      if (m) return m;
+      if (Date.now() - t0 > ms) throw new Error('timeout');
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  };
+  const send = (m: object) => ws.send(JSON.stringify(m));
+  return { ws, inbox, opened, waitFor, send };
+}
+
+// В тесте снимки ведущего и игрока проверяются одним предикатом — поля читаются как есть.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type LooseView = Record<string, any> & { players?: HostView['players'] };
+const isState = (pred: (v: LooseView) => boolean) => (m: ServerMessage) =>
+  m.type === 'state' && pred(m.view as LooseView);
+
+describe('восстановление после перезапуска сервера', () => {
+  it('игра, счёт и игроки переживают перезапуск; итоги попадают в историю и CSV', async () => {
+    const file = join(dir, 'restart.db');
+    const first = await start(file);
+
+    const token = (await (await fetch(`http://${first.base}/api/host-token`)).json()) as { token: string };
+    const host = client(first.base);
+    await host.opened;
+    host.send({ type: 'hostAuth', ...token });
+    host.send({ type: 'createGame', title: 'Пятница' });
+    await host.waitFor(isState((v) => v.gameId !== null));
+
+    const anya = client(first.base);
+    await anya.opened;
+    anya.send({ type: 'join', name: 'Аня' });
+    const joined = (await anya.waitFor((m) => m.type === 'joined')) as Extract<ServerMessage, { type: 'joined' }>;
+    const boris = client(first.base);
+    await boris.opened;
+    boris.send({ type: 'join', name: 'Борис' });
+    await host.waitFor(isState((v) => v.players?.length === 2));
+    host.send({ type: 'startGame' });
+    host.send({ type: 'adjustScore', playerId: joined.playerId, delta: 700 });
+    await host.waitFor(isState((v) => v.players?.some((p) => p.score === 700) === true));
+    // Вопрос в полёте в момент «падения».
+    host.send({ type: 'setValue', value: 300 });
+    await host.waitFor(isState((v) => v.phase === 'armed'));
+    await new Promise((r) => setTimeout(r, 20)); // снимок пишется на следующем такте
+
+    // «Падение»: соединения рвутся, процесс не успевает ничего сохранить сверх уже записанного.
+    for (const ws of first.app.wss.clients) ws.terminate();
+    first.app.server.close();
+    first.app.wss.close();
+    first.storage.close();
+    opened.splice(0);
+
+    const second = await start(file);
+    const host2 = client(second.base);
+    await host2.opened;
+    const token2 = (await (await fetch(`http://${second.base}/api/host-token`)).json()) as { token: string };
+    host2.send({ type: 'hostAuth', ...token2 });
+    const restored = (await host2.waitFor(isState(() => true))) as Extract<ServerMessage, { type: 'state' }>;
+    expect(restored.view).toMatchObject({ title: 'Пятница', phase: 'idle', recovered: true, question: null });
+    expect((restored.view as HostView).players.map((p) => [p.name, p.score, p.connected])).toEqual([
+      ['Аня', 700, false],
+      ['Борис', 0, false],
+    ]);
+
+    // Телефон Ани переподключается со своим токеном.
+    const anya2 = client(second.base);
+    await anya2.opened;
+    anya2.send({ type: 'join', name: 'Аня', token: joined.token });
+    const view = (await anya2.waitFor(isState((v) => v.role === 'player'))) as Extract<ServerMessage, { type: 'state' }>;
+    expect((view.view as PlayerView).me).toMatchObject({ name: 'Аня', score: 700 });
+
+    // Завершение: итоги в истории и в CSV.
+    host2.send({ type: 'finishGame' });
+    await host2.waitFor(isState((v) => v.phase === 'finished'));
+    const games = (await (await fetch(`http://${second.base}/api/games`)).json()) as {
+      games: { id: string; winners: string[] }[];
+    };
+    expect(games.games).toHaveLength(1);
+    expect(games.games[0]!.winners).toEqual(['Аня']);
+    const csv = await (await fetch(`http://${second.base}/api/games/${games.games[0]!.id}/results.csv`)).text();
+    expect(csv.replace(/^﻿/, '')).toBe('место;имя;счёт\r\n1;Аня;700\r\n2;Борис;0\r\n');
+  });
+
+  it('историю игр и токен ведущего не отдаёт запросам с других адресов через прокси', async () => {
+    const { base } = await start(join(dir, 'proxy.db'));
+    const viaProxy = { headers: { 'x-forwarded-for': '192.168.0.42' } };
+    expect((await fetch(`http://${base}/api/host-token`, viaProxy)).status).toBe(403);
+    expect((await fetch(`http://${base}/api/games`, viaProxy)).status).toBe(403);
+    expect((await fetch(`http://${base}/api/games`)).status).toBe(200);
+  });
+});
+
+process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
