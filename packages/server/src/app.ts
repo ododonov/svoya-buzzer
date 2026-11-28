@@ -5,6 +5,7 @@ import { WebSocketServer } from 'ws';
 import { GameEngine, type Clock, type Scheduler } from './engine';
 import { Gateway } from './gateway';
 import { isLoopback, lanAddresses } from './network';
+import { serveStatic, type StaticSource } from './static';
 import { attachPersistence, csvFileName, resultsCsv, type Storage } from './storage';
 import { serverNow } from './time';
 
@@ -21,6 +22,8 @@ export interface AppOptions {
   scheduler?: Scheduler;
   /** Без хранилища игра живёт только в памяти (так работают тесты шлюза). */
   storage?: Storage;
+  /** Откуда раздавать собранный фронтенд; без него сервер отдаёт только API и WebSocket. */
+  staticSource?: StaticSource | null;
   log?: (msg: string) => void;
 }
 
@@ -107,11 +110,15 @@ export function createApp(options: AppOptions = {}): App {
       return;
     }
 
-    // Раздача собранного фронтенда появится на этапе упаковки.
+    // Собранный фронтенд: /host, /play и файлы сборки (в разработке его раздаёт Vite).
+    if (options.staticSource && serveStatic(req, res, options.staticSource)) return;
     json(res, 404, { error: 'not found' });
   });
 
   const wss = new WebSocketServer({ server, path: WS_PATH });
+  // ws пересылает ошибки HTTP-сервера (например, занятый порт) себе; их обрабатывает
+  // тот, кто вызывает listen, — здесь только не даём им стать необработанным исключением.
+  wss.on('error', () => {});
   new Gateway(wss, engine, clock, hostToken);
 
   return {
