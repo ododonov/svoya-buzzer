@@ -29,7 +29,7 @@ export const DEFAULT_SETTINGS = {
   valueStep: 100,
   penaltyMode: 'full',
   buzzTimeoutMs: 7_000,
-  answerTimeoutMs: 10_000,
+  answerTimeoutMs: 7_000,
   collectWindowMs: 120,
 } as const satisfies { [K in keyof typeof fields]: z.infer<(typeof fields)[K]> };
 

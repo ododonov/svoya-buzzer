@@ -2,9 +2,11 @@ import { DEFAULT_SETTINGS, type GameSettings } from '@svoya/shared';
 import { useState, type FormEvent } from 'react';
 import { PastGames } from './PastGames';
 import { SettingsFields, settingsValid } from './SettingsForm';
+import { useNextTitle } from './useNextTitle';
 import type { HostApi } from './useHost';
 
-const LAST_SETTINGS_KEY = 'svoya.host.settings';
+// v2: значения по умолчанию сменились (7 с на ответ) — прежняя память настроек не подхватывается.
+const LAST_SETTINGS_KEY = 'svoya.host.settings.v2';
 
 function loadLastSettings(): GameSettings {
   try {
@@ -18,8 +20,10 @@ function loadLastSettings(): GameSettings {
 
 /** Экран «Игры»: новая игра с названием и настройками (F1) и список прошлых игр (F12). */
 export function NewGameScreen({ api, onCancel }: { api: HostApi; onCancel?: () => void }) {
-  const today = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-  const [title, setTitle] = useState(`Игра ${today}`);
+  // «Бой N (дата)» подставляется сам, пока ведущий не ввёл своё название.
+  const suggested = useNextTitle();
+  const [edited, setTitle] = useState<string | null>(null);
+  const title = edited ?? suggested;
   const [settings, setSettings] = useState(loadLastSettings);
   const valid = title.trim().length > 0 && settingsValid(settings);
 

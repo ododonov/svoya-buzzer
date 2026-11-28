@@ -314,7 +314,9 @@ describe('вопрос', () => {
     press(ids.a, q);
     vt.advance(120);
     expect(host().question?.answerTimedOut).toBe(false);
-    vt.advance(10_000);
+    vt.advance(6_999);
+    expect(host().question?.answerTimedOut).toBe(false);
+    vt.advance(1); // по умолчанию 7 с на ответ
     expect(host().phase).toBe('answering');
     expect(host().question?.answerTimedOut).toBe(true);
   });

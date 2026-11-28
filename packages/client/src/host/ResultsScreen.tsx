@@ -1,6 +1,7 @@
 import type { HostView } from '@svoya/shared';
 import { csvUrl } from './PastGames';
 import type { HostApi } from './useHost';
+import { useNextTitle } from './useNextTitle';
 
 /** Места по убыванию счёта; равные очки делят место (как на сервере). */
 export function standings(view: HostView) {
@@ -11,6 +12,8 @@ export function standings(view: HostView) {
 /** Итоги завершённой игры: сохранены на сервере, доступна выгрузка в CSV. */
 export function ResultsScreen({ api, view, onNewGame }: { api: HostApi; view: HostView; onNewGame: () => void }) {
   const rows = standings(view);
+  // Только что завершённая игра уже в истории, но учитываем её и явно — на случай задержки записи.
+  const nextTitle = useNextTitle(view.title);
   return (
     <section className="panel results">
       <h2>Итоги · {view.title}</h2>
@@ -35,16 +38,11 @@ export function ResultsScreen({ api, view, onNewGame }: { api: HostApi; view: Ho
         <button
           type="button"
           className="primary big"
-          onClick={() => api.send({ type: 'createGame', title: nextTitle(), settings: view.settings })}
+          onClick={() => api.send({ type: 'createGame', title: nextTitle, settings: view.settings })}
         >
-          Ещё игра с теми же настройками
+          Ещё игра: {nextTitle}
         </button>
       </div>
     </section>
   );
-}
-
-function nextTitle(): string {
-  const now = new Date();
-  return `Игра ${now.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}, ${now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
 }

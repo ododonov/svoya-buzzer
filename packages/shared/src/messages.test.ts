@@ -57,7 +57,7 @@ describe('настройки', () => {
       valueStep: 100,
       penaltyMode: 'full',
       buzzTimeoutMs: 7000,
-      answerTimeoutMs: 10000,
+      answerTimeoutMs: 7000,
       collectWindowMs: 120,
     });
     expect(GameSettingsSchema.parse({})).toEqual(DEFAULT_SETTINGS);
