@@ -190,6 +190,40 @@ describe('WebSocket-шлюз', () => {
   });
 });
 
+describe('нажатие во время чтения', () => {
+  it('после «Неверно» до отсчёта остальные снова могут нажать, не дожидаясь «Начать отсчёт»', async () => {
+    const host = await hostClient();
+    host.send({ type: 'createGame', title: 'Чтение' });
+    await host.state<HostView>((v) => v.gameId !== null);
+    const anya = await playerClient('Аня');
+    const boris = await playerClient('Борис');
+    host.send({ type: 'startGame' });
+    host.send({ type: 'setValue', value: 300 });
+
+    // Аня перебивает чтение — отсчёт ещё не запущен.
+    const arm1 = await anya.c.waitFor((m): m is Extract<ServerMessage, { type: 'arm' }> => m.type === 'arm');
+    await new Promise((r) => setTimeout(r, Math.max(0, arm1.tOpen - serverNow()) + 20));
+    anya.c.send({ type: 'buzz', questionId: arm1.questionId, tServer: serverNow() - 5 });
+    await host.state<HostView>((v) => v.phase === 'answering');
+
+    boris.c.clear();
+    host.send({ type: 'judge', verdict: 'wrong' });
+
+    // Борис получает новое открытие кнопки и снимок «кнопки открыты» без отсчёта.
+    const arm2 = await boris.c.waitFor((m): m is Extract<ServerMessage, { type: 'arm' }> => m.type === 'arm');
+    expect(arm2.questionId).not.toBe(arm1.questionId);
+    expect(arm2.deadline).toBeNull();
+    const view = await boris.c.state<PlayerView>((v) => v.role === 'player' && v.questionId === arm2.questionId);
+    expect(view).toMatchObject({ phase: 'armed', tOpen: arm2.tOpen, me: { answered: false } });
+
+    await new Promise((r) => setTimeout(r, Math.max(0, arm2.tOpen - serverNow()) + 20));
+    boris.c.send({ type: 'buzz', questionId: arm2.questionId, tServer: serverNow() - 5 });
+    expect(await boris.c.waitFor((m) => m.type === 'buzzResult')).toMatchObject({ outcome: 'won' });
+    const h = await host.state<HostView>((v) => v.phase === 'answering' && v.question?.answeringPlayerId === boris.playerId);
+    expect(h.question?.countdownStarted).toBe(false);
+  });
+});
+
 describe('табло', () => {
   it('получает снимки без авторизации, видит выбранную ссылку и не может управлять', async () => {
     const board = await TestClient.connect();

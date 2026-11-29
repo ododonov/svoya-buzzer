@@ -48,6 +48,16 @@ describe('playerScreen', () => {
     expect(playerScreen(v({ ...armed, questionId: 'q2' }), null, 'q1', 1200)).toEqual({ kind: 'open', questionId: 'q2' });
   });
 
+  it('после «Неверно» другого игрока во время чтения кнопка снова открывается без отсчёта', () => {
+    // Был: отвечала Аня, Борис тоже успел нажать (опоздал) — у него отметка «нажато» по q1.
+    const reopened = v({ phase: 'armed', questionId: 'q2', tOpen: 5000, value: 300 });
+    expect(playerScreen(reopened, null, 'q1', 4990)).toEqual({ kind: 'arming', questionId: 'q2', tOpen: 5000 });
+    expect(playerScreen(reopened, null, 'q1', 5000)).toEqual({ kind: 'open', questionId: 'q2' });
+    // Снимок ещё не пришёл, но arm уже есть — тоже открывается.
+    const stale = v({ phase: 'armed', questionId: 'q2', tOpen: null });
+    expect(playerScreen(stale, { questionId: 'q2', tOpen: 5000 }, 'q1', 5001)).toEqual({ kind: 'open', questionId: 'q2' });
+  });
+
   it('отвечаю я / отвечает другой / я уже отвечал', () => {
     const answering = v({ phase: 'answering', questionId: 'q1', answerDeadline: 9000 });
     expect(playerScreen({ ...answering, answering: { id: 'p1', name: 'Аня' } }, null, 'q1', 0)).toEqual({

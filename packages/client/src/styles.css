@@ -746,6 +746,29 @@ a.button-link {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.player-top-right {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.player-ping {
+  font-size: 13px;
+  color: #15803d;
+  font-variant-numeric: tabular-nums;
+}
+.player-ping::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 5px;
+  vertical-align: 1px;
+}
+.player-ping.is-slow {
+  color: #b91c1c;
+}
 .player-score {
   font-size: 28px;
   font-weight: 700;

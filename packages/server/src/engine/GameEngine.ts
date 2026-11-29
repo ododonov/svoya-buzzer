@@ -316,7 +316,11 @@ export class GameEngine {
   /** Пинг, который сообщил телефон. Нужен для проверки правдоподобия и для пульта. */
   reportRtt(playerId: string, rttMs: number): void {
     const p = this.game?.players.get(playerId);
-    if (p) p.rttMs = rttMs;
+    if (!p) return;
+    const prev = p.rttMs;
+    p.rttMs = rttMs;
+    // Рассылаем пульту только заметные изменения, чтобы не слать снимок на каждый пинг.
+    if (prev === null || Math.abs(prev - rttMs) >= Math.max(5, prev * 0.2)) this.changed();
   }
 
   renamePlayer(playerId: string, name: string): Result {

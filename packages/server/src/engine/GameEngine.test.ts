@@ -84,6 +84,15 @@ describe('лобби и игроки', () => {
     expect(engine.join('Борис')).toMatchObject({ ok: false, code: 'name_taken' });
   });
 
+  it('заметное изменение пинга сразу уходит пульту, мелкое — нет', () => {
+    const v0 = host().version;
+    engine.reportRtt(ids.a, 21); // было 20 — шум
+    expect(host().version).toBe(v0);
+    engine.reportRtt(ids.a, 80);
+    expect(host().version).toBe(v0 + 1);
+    expect(host().players.find((p) => p.id === ids.a)?.rttMs).toBe(80);
+  });
+
   it('удаляет игрока только между вопросами', () => {
     openQuestion();
     expect(engine.kickPlayer(ids.c)).toMatchObject({ ok: false, code: 'invalid_phase' });

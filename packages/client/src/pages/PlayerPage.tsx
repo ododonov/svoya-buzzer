@@ -1,7 +1,7 @@
-import { PLAYER_NAME_MAX } from '@svoya/shared';
+import { CLOCK_SYNC, PLAYER_NAME_MAX } from '@svoya/shared';
 import { useEffect, useState, type FormEvent, type PointerEvent } from 'react';
 import type { Connection } from '../net/Connection';
-import { useConnection, useConnectionStatus } from '../net/useConnection';
+import { useConnection, useConnectionStatus, useRtt } from '../net/useConnection';
 import type { PlayerScreen } from '../player/screen';
 import { usePlayer } from '../player/usePlayer';
 import { useWakeLock } from '../player/useWakeLock';
@@ -96,7 +96,10 @@ function GameScreen({ conn, player }: { conn: Connection; player: ReturnType<typ
     <>
       <header className="player-top">
         <span className="player-name">{view?.me.name ?? player.creds?.name}</span>
-        {view && <span className="player-score">{view.me.score}</span>}
+        <span className="player-top-right">
+          {view && <span className="player-score">{view.me.score}</span>}
+          <PingBadge conn={conn} />
+        </span>
       </header>
       <div
         className={`player-button tone-${l.tone}`}
@@ -133,4 +136,12 @@ function AnswerTimer({ conn, deadline }: { conn: Connection; deadline: number | 
   if (deadline === null || now === null) return null;
   const left = Math.max(0, Math.ceil((deadline - now) / 1000));
   return <span className="player-button-timer">{left}</span>;
+}
+
+/** Пинг до сервера в углу экрана: игрок видит, что связь в порядке (красный — больше 300 мс). */
+function PingBadge({ conn }: { conn: Connection }) {
+  const rtt = useRtt(conn);
+  if (rtt === null) return null;
+  const slow = rtt > CLOCK_SYNC.highRttWarnMs;
+  return <span className={`player-ping${slow ? ' is-slow' : ''}`}>{Math.round(rtt)} мс</span>;
 }
