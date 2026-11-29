@@ -77,7 +77,7 @@ function look(screen: PlayerScreen | null, waitingForGame: boolean): ButtonLook 
     case 'other':
       return { tone: 'other', label: screen.name, sub: 'отвечает' };
     case 'answered':
-      return { tone: 'other', label: 'Ждём следующий вопрос' };
+      return { tone: 'other', label: 'Дан неверный ответ', sub: 'Ждём следующий вопрос' };
     case 'finished':
       return { tone: 'idle', label: 'Игра завершена', sub: `Ваш счёт: ${screen.score}` };
   }

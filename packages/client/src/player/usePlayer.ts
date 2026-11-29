@@ -36,7 +36,7 @@ export function usePlayer(conn: Connection): PlayerState {
   const [pressed, setPressed] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [waitingForGame, setWaitingForGame] = useState(false);
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
 
   const credsRef = useRef(creds);
   credsRef.current = creds;
@@ -140,15 +140,19 @@ export function usePlayer(conn: Connection): PlayerState {
   const serverNow = conn.serverNow();
   const screen = view ? playerScreen(view, arm, pressed, serverNow) : null;
 
-  // Перерисовка ровно в момент открытия кнопок по часам телефона (5.2).
+  // Перерисовка в момент открытия кнопок по часам телефона (5.2). Таймер заводится заново
+  // при каждой перерисовке, пока кнопка ещё «ждёт»: браузер может разбудить таймер на долю
+  // миллисекунды раньше (время на телефонах округляется), а оценка часов — сдвинуться.
+  // Раньше таймер срабатывал один раз, и экран мог застрять на «Ждём» до следующего
+  // события с сервера (например, до «Начать отсчёт»).
   const armingAt = screen?.kind === 'arming' ? screen.tOpen : null;
   useEffect(() => {
     if (armingAt === null) return;
     const local = conn.clock.toClient(armingAt);
-    const delay = local === null ? 50 : Math.max(0, local - performance.now());
+    const delay = local === null ? 50 : Math.min(1000, Math.max(0, local - performance.now()) + 2);
     const t = window.setTimeout(() => setTick((x) => x + 1), delay);
     return () => window.clearTimeout(t);
-  }, [armingAt, conn]);
+  }, [armingAt, conn, tick]);
 
   // Пока часы не синхронизированы, а снимок уже есть — перепроверяем после замеров.
   useEffect(() => conn.onSync(() => serverNow === null && setTick((x) => x + 1)), [conn, serverNow]);
