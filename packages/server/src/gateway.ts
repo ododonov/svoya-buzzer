@@ -143,6 +143,8 @@ export class Gateway {
         return this.reply(ws, this.engine.adjustScore(msg.playerId, msg.delta, msg.note));
       case 'undo':
         return this.reply(ws, this.engine.undo());
+      case 'cancelGame':
+        return this.reply(ws, this.engine.cancelGame());
       case 'finishGame':
         return this.reply(ws, this.engine.finishGame());
     }
@@ -172,6 +174,13 @@ export class Gateway {
         }
         return;
       case 'finished':
+        return;
+      case 'cancelled':
+        // Игроки остаются привязаны к соединению: когда ведущий создаст новую игру,
+        // им придёт new_game и телефон предложит войти.
+        for (const [ws, conn] of this.conns) {
+          if (conn.role === 'player') this.error(ws, 'game_cancelled', 'Ведущий отменил игру');
+        }
         return;
       case 'gameCreated':
         // Новая игра: прежние игроки выходят из неё. Телефон покажет «Войти в новую игру»,

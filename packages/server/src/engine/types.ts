@@ -23,6 +23,8 @@ export type EngineEvent =
   | { type: 'kicked'; playerId: string }
   /** Создана новая игра: прежние игроки должны войти заново. */
   | { type: 'gameCreated'; gameId: string }
+  /** Ведущий отменил игру в лобби: её нужно удалить из базы, игроки выходят. */
+  | { type: 'cancelled'; gameId: string }
   /** Игра завершена: итоги и журнал счёта можно сохранять. */
   | { type: 'finished'; gameId: string; results: PlayerResult[] };
 

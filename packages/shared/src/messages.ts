@@ -125,6 +125,9 @@ export const UndoMsg = z.object({ type: z.literal('undo') });
 
 export const FinishGameMsg = z.object({ type: z.literal('finishGame') });
 
+/** Отменить игру в лобби: удалить её и вернуться к экрану «Новая игра». */
+export const CancelGameMsg = z.object({ type: z.literal('cancelGame') });
+
 export const PlayerMessageSchema = z.discriminatedUnion('type', [JoinMsg, RenameSelfMsg, PingMsg, BuzzMsg, WatchMsg]);
 export type PlayerMessage = z.infer<typeof PlayerMessageSchema>;
 
@@ -144,6 +147,7 @@ export const HostMessageSchema = z.discriminatedUnion('type', [
   AdjustScoreMsg,
   UndoMsg,
   FinishGameMsg,
+  CancelGameMsg,
 ]);
 export type HostMessage = z.infer<typeof HostMessageSchema>;
 
@@ -169,6 +173,7 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
   AdjustScoreMsg,
   UndoMsg,
   FinishGameMsg,
+  CancelGameMsg,
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 export type ClientMessageType = ClientMessage['type'];
@@ -189,6 +194,7 @@ export const HOST_ONLY_TYPES: ReadonlySet<ClientMessageType> = new Set<Exclude<H
   'adjustScore',
   'undo',
   'finishGame',
+  'cancelGame',
 ]);
 
 /* ───────────── Сервер → клиенты ───────────── */
@@ -240,6 +246,7 @@ export const ErrorCodeSchema = z.enum([
   'rate_limited', // превышен лимит нажатий (N8)
   'kicked', // ведущий удалил игрока
   'new_game', // ведущий создал новую игру — игрок может войти в неё заново
+  'game_cancelled', // ведущий отменил игру в лобби — ждём новую
   'not_found', // игрок не найден
   'not_implemented', // заглушка на время разработки
 ]);

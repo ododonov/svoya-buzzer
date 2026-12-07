@@ -5,7 +5,8 @@ import type { Storage } from './Storage';
  * Связывает движок с хранилищем:
  * - при запуске восстанавливает незавершённую игру из снимка (N5);
  * - после каждого изменения пишет снимок (несколько изменений за один такт — одна запись);
- * - при завершении переносит итоги и журнал счёта в постоянные таблицы.
+ * - при завершении переносит итоги и журнал счёта в постоянные таблицы;
+ * - отменённую в лобби игру удаляет из базы.
  */
 export function attachPersistence(engine: GameEngine, storage: Storage, log: (msg: string) => void = () => {}) {
   const saved = storage.loadActive();
@@ -34,6 +35,12 @@ export function attachPersistence(engine: GameEngine, storage: Storage, log: (ms
     if (e.type === 'changed' && !pending) {
       pending = true;
       setImmediate(flush);
+    } else if (e.type === 'cancelled') {
+      try {
+        storage.deleteActive(e.gameId);
+      } catch (err) {
+        log(`Ошибка удаления отменённой игры: ${(err as Error).message}`);
+      }
     } else if (e.type === 'finished') {
       const s = engine.snapshot();
       if (!s) return;

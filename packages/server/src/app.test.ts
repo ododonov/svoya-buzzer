@@ -226,6 +226,20 @@ describe('WebSocket-шлюз', () => {
     await host.state<HostView>((v) => v.players.length === 1 && v.players[0]?.name === 'Олег');
   });
 
+  it('«Отменить игру» в лобби: пульт без игры, игроки ждут новую и получают предложение войти', async () => {
+    const host = await hostClient();
+    host.send({ type: 'createGame', title: 'Отмена' });
+    await host.state<HostView>((v) => v.gameId !== null);
+    const p1 = await playerClient('Олег');
+    host.send({ type: 'cancelGame' });
+    expect(await p1.c.waitFor((m) => m.type === 'error')).toMatchObject({ code: 'game_cancelled' });
+    await host.state<HostView>((v) => v.gameId === null);
+    host.send({ type: 'createGame', title: 'Заново' });
+    expect(await p1.c.waitFor((m) => m.type === 'error' && m.code === 'new_game')).toBeTruthy();
+    const lobby = await host.state<HostView>((v) => v.title === 'Заново');
+    expect(lobby.players).toHaveLength(0);
+  });
+
   it('ограничивает частоту нажатий', async () => {
     const host = await hostClient();
     host.send({ type: 'createGame', title: 'Т' });

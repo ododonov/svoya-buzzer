@@ -135,6 +135,16 @@ export class Storage {
     });
   }
 
+  /** Удалить незавершённую игру вместе со снимком (ведущий отменил её в лобби). */
+  deleteActive(gameId: string): void {
+    this.tx(() => {
+      this.db.prepare('DELETE FROM snapshots WHERE game_id = ?').run(gameId);
+      this.db.prepare('DELETE FROM score_events WHERE game_id = ?').run(gameId);
+      this.db.prepare('DELETE FROM game_players WHERE game_id = ?').run(gameId);
+      this.db.prepare(`DELETE FROM games WHERE id = ? AND status = 'active'`).run(gameId);
+    });
+  }
+
   /** Список завершённых игр, новые сверху (экран «Игры»). */
   listFinished(limit = 50): GameSummary[] {
     const games = this.db

@@ -18,6 +18,16 @@ describe('Storage', () => {
     expect(storage.loadActive()).toEqual({ gameId: meta.id, state: { a: 2 } });
   });
 
+  it('отменённая игра удаляется вместе со снимком, завершённые не трогаются', () => {
+    storage.saveActive(meta, { a: 1 }, 1, 1000);
+    storage.deleteActive(meta.id);
+    expect(storage.loadActive()).toBeNull();
+    expect(storage.game(meta.id)).toBeNull();
+    storage.finish(meta, [{ playerId: 'p1', name: 'Аня', score: 10, place: 1 }], [], 2000);
+    storage.deleteActive(meta.id);
+    expect(storage.listFinished()).toHaveLength(1);
+  });
+
   it('завершение переносит итоги в историю и убирает снимок', () => {
     storage.saveActive(meta, { a: 1 }, 1, 1000);
     storage.finish(

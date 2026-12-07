@@ -96,6 +96,20 @@ describe('лобби и игроки', () => {
     expect(host().players).toHaveLength(3);
   });
 
+  it('отменить можно только игру в лобби', () => {
+    expect(engine.cancelGame()).toMatchObject({ ok: false, code: 'invalid_phase' });
+    const e = new GameEngine(vt, vt);
+    const seen: EngineEvent[] = [];
+    e.on((ev) => seen.push(ev));
+    const { gameId } = must(e.createGame('Лишняя'));
+    must(e.join('Аня'));
+    must(e.cancelGame());
+    expect(seen).toContainEqual({ type: 'cancelled', gameId });
+    expect(e.hostView()).toMatchObject({ gameId: null, players: [] });
+    expect(e.snapshot()).toBeNull();
+    must(e.createGame('Нужная'));
+  });
+
   it('после завершения игры имя не меняется', () => {
     must(engine.finishGame());
     expect(engine.renamePlayer(ids.a, 'Новое')).toMatchObject({ ok: false, code: 'invalid_phase' });

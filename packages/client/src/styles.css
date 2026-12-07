@@ -354,6 +354,26 @@ fieldset.settings-row legend {
   font-size: 15px;
   padding: 6px 8px;
   box-sizing: border-box;
+  /* Поля и кнопки-значки рядом с ними — одной высоты. */
+  height: var(--field-h);
+}
+.lobby-join {
+  --field-h: 36px;
+}
+/* Своя стрелка у списка сетей — с отступом от правого края, как у остальных полей. */
+.lobby-adapter select {
+  appearance: none;
+  padding-right: 36px;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none' stroke='%236b6b6b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E")
+    no-repeat right 12px center;
+  cursor: pointer;
+}
+.lobby-adapter select:disabled {
+  background-image: none;
+  padding-right: 8px;
+  cursor: default;
+  color: inherit;
+  opacity: 1;
 }
 .lobby-network {
   display: flex;
@@ -366,11 +386,6 @@ fieldset.settings-row legend {
 }
 .lobby-network > .muted {
   flex: 1;
-}
-.lobby-refresh {
-  padding: 4px 10px;
-  font-size: 18px;
-  line-height: 1;
 }
 .wifi-form {
   display: flex;
@@ -385,11 +400,37 @@ fieldset.settings-row legend {
 .wifi-password input {
   flex: 1;
 }
-.wifi-eye {
+/* Кнопки-значки рядом с полями («Обновить список сетей», «Показать пароль») — одного размера,
+   высотой с поле. */
+.host .lobby-refresh,
+.host .wifi-eye {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 10px;
+  flex: none;
+  box-sizing: border-box;
+  width: 44px;
+  height: var(--field-h);
+  padding: 0;
+  border-radius: 8px;
+}
+/* Пока сети опрашиваются заново, значок крутится; кнопка недоступна, но не бледнеет. */
+.host .lobby-refresh.is-loading:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+.lobby-refresh.is-loading svg {
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lobby-refresh.is-loading svg {
+    animation-duration: 2.4s;
+  }
 }
 .wifi-error {
   margin: 0;
@@ -400,6 +441,7 @@ fieldset.settings-row legend {
   display: flex;
   gap: 12px;
   align-items: center;
+  justify-content: center;
 }
 
 /* QR-коды подключения на пульте: сначала сеть, потом игра. Размер — по окну, чтобы влезали без прокрутки. */
@@ -1007,4 +1049,8 @@ a.button-link {
   margin: 0 0 8px;
   font-size: 20px;
   text-align: center;
+}
+
+.lobby-cancel {
+  align-self: center;
 }

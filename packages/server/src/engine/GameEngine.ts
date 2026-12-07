@@ -191,6 +191,21 @@ export class GameEngine {
     return okVoid();
   }
 
+  /**
+   * Отмена игры, которую создали, но не начали (лобби): игра пропадает совсем — без итогов
+   * и без записи в базе, пульт возвращается к экрану «Новая игра».
+   */
+  cancelGame(): Result {
+    const g = this.game;
+    if (!g) return fail('no_game', 'Игра не создана');
+    if (g.phase !== 'lobby') return fail('invalid_phase', 'Отменить можно только игру, которая ещё не началась');
+    this.clearTimers();
+    this.game = null;
+    this.emit({ type: 'cancelled', gameId: g.id });
+    this.changed();
+    return okVoid();
+  }
+
   finishGame(): Result<PlayerResult[]> {
     const g = this.game;
     if (!g) return fail('no_game', 'Игра не создана');

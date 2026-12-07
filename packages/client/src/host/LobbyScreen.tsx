@@ -1,19 +1,19 @@
 import { CLOCK_SYNC, MAX_PLAYERS, MIN_PLAYERS, valueButtons, type HostPlayer, type HostView } from '@svoya/shared';
 import { useEffect, useState } from 'react';
 import { QrPair } from '../board/QrPair';
-import { useLanAddresses } from '../board/useJoinLink';
 import { PlayerDialog } from './PlayerDialogs';
 import { SettingsDialog } from './SettingsForm';
 import { WifiForm } from './WifiForm';
 import { unlockAudio } from './sound';
 import type { HostApi } from './useHost';
+import { useNetworks } from './useNetworks';
 
 /** Экран «Лобби» (7.1): QR-код и ссылка, подключившиеся игроки, настройки, старт. */
 export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
-  // Сети ноутбука читаются при открытии лобби и по кнопке ⟳ — например, если хот-спот
+  // Сети ноутбука читаются при открытии лобби и по кнопке обновления — например, если хот-спот
   // включили уже после запуска программы.
   const [netKey, setNetKey] = useState(0);
-  const lan = useLanAddresses(netKey);
+  const { lan, wifi, loading: netLoading } = useNetworks(netKey);
   const [selected, setSelected] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editing, setEditing] = useState<HostPlayer | null>(null);
@@ -61,18 +61,20 @@ export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
             )}
             <button
               type="button"
-              className="lobby-refresh"
-              title="Обновить список сетей"
+              className={netLoading ? 'lobby-refresh is-loading' : 'lobby-refresh'}
+              title={netLoading ? 'Опрашиваем сети…' : 'Обновить список сетей'}
               aria-label="Обновить список сетей"
+              aria-busy={netLoading}
+              disabled={netLoading}
               onClick={() => setNetKey((k) => k + 1)}
             >
-              ⟳
+              <RefreshIcon />
             </button>
           </span>
         </div>
         <WifiForm
           adapterName={adapterName}
-          reloadKey={netKey}
+          interfaces={wifi}
           current={view.wifi ?? null}
           onGenerate={(wifi) => send({ type: 'setWifi', wifi })}
           onClear={() => send({ type: 'setWifi', wifi: null })}
@@ -122,6 +124,18 @@ export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
           Начать игру
         </button>
         {!enough && <p className="muted small">Нужно хотя бы {MIN_PLAYERS} игрока</p>}
+        <button
+          type="button"
+          className="link danger lobby-cancel"
+          onClick={() => {
+            const ok = window.confirm(
+              `Отменить игру «${view.title}»? Она будет удалена, подключившиеся игроки выйдут из лобби.`,
+            );
+            if (ok) api.send({ type: 'cancelGame' });
+          }}
+        >
+          Отменить игру
+        </button>
       </section>
 
       {settingsOpen && (
@@ -135,5 +149,15 @@ export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
         <PlayerDialog api={api} player={editing} canKick canAdjust={false} onClose={() => setEditing(null)} />
       )}
     </div>
+  );
+}
+
+/** Значок «обновить» того же размера, что и «глаз» у пароля Wi-Fi. */
+function RefreshIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M20 12a8 8 0 1 1-2.34-5.66" />
+      <path d="M20 4v5h-5" />
+    </svg>
   );
 }

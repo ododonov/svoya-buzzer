@@ -1,21 +1,17 @@
 import type { Wifi } from '@svoya/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 
-interface WifiInterface {
+export interface WifiInterface {
   name: string;
   ssid: string | null;
 }
 
-/** Имена Wi-Fi сетей адаптеров ноутбука (Windows сообщает их через netsh). */
-export function useWifiInterfaces(reloadKey = 0): WifiInterface[] {
-  const [list, setList] = useState<WifiInterface[]>([]);
-  useEffect(() => {
-    fetch('/api/wifi')
-      .then((r) => r.json() as Promise<{ interfaces: WifiInterface[] }>)
-      .then(({ interfaces }) => setList(interfaces))
-      .catch(() => setList([]));
-  }, [reloadKey]);
-  return list;
+/** Имена Wi-Fi сетей адаптеров ноутбука (Windows сообщает их через netsh); при ошибке — пусто. */
+export function fetchWifiInterfaces(): Promise<WifiInterface[]> {
+  return fetch('/api/wifi')
+    .then((r) => r.json() as Promise<{ interfaces: WifiInterface[] }>)
+    .then(({ interfaces }) => interfaces)
+    .catch(() => []);
 }
 
 /**
@@ -24,20 +20,19 @@ export function useWifiInterfaces(reloadKey = 0): WifiInterface[] {
  */
 export function WifiForm({
   adapterName,
-  reloadKey,
+  interfaces,
   current,
   onGenerate,
   onClear,
 }: {
-  /** Меняется по кнопке «Обновить список сетей» — перечитываем имена Wi-Fi сетей. */
-  reloadKey: number;
   /** Имя выбранного сетевого адаптера — по нему ищем имя Wi-Fi сети. */
   adapterName: string | null;
+  /** Wi-Fi адаптеры ноутбука с именами сетей (перечитываются кнопкой «Обновить список сетей»). */
+  interfaces: WifiInterface[];
   current: Wifi | null;
   onGenerate: (wifi: Wifi) => void;
   onClear: () => void;
 }) {
-  const interfaces = useWifiInterfaces(reloadKey);
   const detected = interfaces.find((i) => i.name === adapterName)?.ssid ?? null;
   const [ssid, setSsid] = useState(current?.ssid ?? '');
   const [ssidEdited, setSsidEdited] = useState(current !== null);

@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 
-interface LanAddress {
+export interface LanAddress {
   name: string;
   address: string;
 }
@@ -10,17 +10,24 @@ interface LanAddress {
 export const isVirtualAdapter = (a: LanAddress) =>
   /vEthernet|WSL|Hyper-V|VirtualBox|VMware|Loopback/i.test(a.name);
 
-/** Адреса ноутбука в локальной сети. Смена reloadKey перечитывает список (новая сеть). */
-export function useLanAddresses(reloadKey = 0): LanAddress[] {
+/** Адреса ноутбука в локальной сети, настоящие адаптеры первыми; при ошибке — пустой список. */
+export function fetchLanAddresses(): Promise<LanAddress[]> {
+  return fetch('/api/lan')
+    .then((r) => r.json() as Promise<{ addresses: LanAddress[] }>)
+    .then(({ addresses }) => [...addresses].sort((a, b) => Number(isVirtualAdapter(a)) - Number(isVirtualAdapter(b))))
+    .catch(() => []);
+}
+
+/** Адреса ноутбука в локальной сети. */
+export function useLanAddresses(): LanAddress[] {
   const [list, setList] = useState<LanAddress[]>([]);
   useEffect(() => {
-    fetch('/api/lan')
-      .then((r) => r.json() as Promise<{ addresses: LanAddress[] }>)
-      .then(({ addresses }) =>
-        setList([...addresses].sort((a, b) => Number(isVirtualAdapter(a)) - Number(isVirtualAdapter(b)))),
-      )
-      .catch(() => setList([]));
-  }, [reloadKey]);
+    let alive = true;
+    void fetchLanAddresses().then((l) => alive && setList(l));
+    return () => {
+      alive = false;
+    };
+  }, []);
   return list;
 }
 

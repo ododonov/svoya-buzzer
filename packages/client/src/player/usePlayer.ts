@@ -153,6 +153,15 @@ export function usePlayer(conn: Connection): PlayerState {
               setNewGameOffer(true);
               return;
             }
+            if (m.code === 'game_cancelled') {
+              // Ведущий отменил игру в лобби: ждём, пока он создаст новую (придёт new_game).
+              joinPending.current = false;
+              const c = credsRef.current;
+              if (c) updateCreds({ name: c.name });
+              setView(null);
+              setWaitingForGame(true);
+              return;
+            }
             if (renamePending.current && m.code !== 'rate_limited') {
               renamePending.current = false;
               setRenameError(RENAME_ERRORS[m.code] ?? m.message);
