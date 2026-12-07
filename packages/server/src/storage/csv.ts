@@ -1,4 +1,4 @@
-import type { StoredResult } from './Storage';
+import type { StoredGameResult, StoredResult } from './Storage';
 
 const BOM = '﻿';
 
@@ -13,8 +13,26 @@ function field(value: string | number): string {
  * чтобы файл открывался в русском Excel без настройки.
  */
 export function resultsCsv(rows: readonly StoredResult[]): string {
-  const lines = [['место', 'имя', 'счёт'], ...rows.map((r) => [r.place, r.name, r.score])];
+  return table([['место', 'имя', 'счёт'], ...rows.map((r) => [r.place, r.name, r.score])]);
+}
+
+/** Все игры в одном файле: `дата;игра;место;имя;счёт`, дата — по часам ноутбука. */
+export function allResultsCsv(rows: readonly StoredGameResult[]): string {
+  return table([
+    ['дата', 'игра', 'место', 'имя', 'счёт'],
+    ...rows.map((r) => [localDateTime(r.finishedAt), r.title, r.place, r.name, r.score]),
+  ]);
+}
+
+function table(lines: (string | number)[][]): string {
   return BOM + lines.map((cols) => cols.map(field).join(';')).join('\r\n') + '\r\n';
+}
+
+/** «2026-12-07 18:30» в местном времени — Excel узнаёт это как дату. */
+export function localDateTime(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 /** Имя файла: дата и название игры без символов, запрещённых в Windows. */

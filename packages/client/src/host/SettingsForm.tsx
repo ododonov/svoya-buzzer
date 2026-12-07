@@ -1,8 +1,6 @@
 import { GameSettingsSchema, valueButtons, type GameSettings, type PenaltyMode } from '@svoya/shared';
 import { useState, type ReactNode } from 'react';
 
-const STEP_PRESETS = [10, 100, 200];
-
 const PENALTY_OPTIONS: { value: PenaltyMode; label: string; hint: string }[] = [
   { value: 'full', label: 'Полные', hint: '−номинал' },
   { value: 'half', label: 'Половинчатые', hint: '−½ номинала' },
@@ -57,27 +55,27 @@ export function SettingsFields({
       <div className="settings-row">
         <span>
           Номиналы вопросов
-          <small>{valueButtons(settings.valueStep).join(' · ')}</small>
+          <small>{valueButtons(settings).join(' · ')}</small>
         </span>
         <div className="settings-steps">
-          {STEP_PRESETS.map((step) => (
-            <button
-              key={step}
-              type="button"
-              className={`chip${settings.valueStep === step ? ' chip-active' : ''}`}
-              onClick={() => set('valueStep', step)}
-            >
-              {valueButtons(step).slice(0, 3).join('-')}…
-            </button>
-          ))}
           <label className="settings-step-custom">
-            шаг
+            Стартовый номинал
+            <input
+              type="number"
+              min={1}
+              step={1}
+              value={settings.valueStart}
+              onChange={(e) => set('valueStart', positiveInt(e.target.value))}
+            />
+          </label>
+          <label className="settings-step-custom">
+            Шаг
             <input
               type="number"
               min={1}
               step={1}
               value={settings.valueStep}
-              onChange={(e) => set('valueStep', Math.max(1, Math.round(Number(e.target.value)) || 1))}
+              onChange={(e) => set('valueStep', positiveInt(e.target.value))}
             />
           </label>
         </div>
@@ -123,6 +121,8 @@ export function SettingsFields({
     </div>
   );
 }
+
+const positiveInt = (s: string) => Math.min(100_000, Math.max(1, Math.round(Number(s)) || 1));
 
 export function settingsValid(s: GameSettings): boolean {
   return GameSettingsSchema.safeParse(s).success;

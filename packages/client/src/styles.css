@@ -326,39 +326,128 @@ fieldset.settings-row legend {
 /* Лобби */
 .lobby {
   display: grid;
-  grid-template-columns: minmax(320px, 420px) 1fr;
+  grid-template-columns: minmax(340px, 1.25fr) minmax(300px, 1fr);
   gap: 16px;
   align-items: start;
 }
 .lobby-join {
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
-.qr {
+.lobby-join h2 {
+  margin-bottom: 0;
+}
+.lobby-adapter,
+.wifi-row {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+.lobby-adapter select,
+.wifi-row input {
+  min-width: 0;
   width: 100%;
-  max-width: 320px;
+  font: inherit;
+  font-size: 15px;
+  padding: 6px 8px;
+  box-sizing: border-box;
+}
+.lobby-network {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+.lobby-network select {
+  flex: 1;
+}
+.lobby-network > .muted {
+  flex: 1;
+}
+.lobby-refresh {
+  padding: 4px 10px;
+  font-size: 18px;
+  line-height: 1;
+}
+.wifi-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wifi-password {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+.wifi-password input {
+  flex: 1;
+}
+.wifi-eye {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+}
+.wifi-error {
+  margin: 0;
+  color: #b91c1c;
+  font-size: 13px;
+}
+.wifi-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+/* QR-коды подключения на пульте: сначала сеть, потом игра. Размер — по окну, чтобы влезали без прокрутки. */
+.host .qr-pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+.host .qr-step {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.host .qr-step figcaption {
+  font-weight: 600;
+  font-size: 14px;
+}
+.host .qr-img {
+  width: clamp(140px, min(26vw, 36vh), 300px);
   aspect-ratio: 1;
   image-rendering: pixelated;
 }
-.qr-empty {
+.host .qr-pair.has-wifi .qr-img {
+  width: clamp(120px, min(15vw, 32vh), 230px);
+}
+.host .qr-img-empty {
   display: flex;
   align-items: center;
   justify-content: center;
   background: #f5f5f4;
   border-radius: 12px;
-  margin: 0 auto;
   color: #6b6b6b;
 }
-.lobby-link {
-  font: 600 18px ui-monospace, monospace;
-  margin: 12px 0;
+.host .qr-sub {
+  font: 600 13px ui-monospace, monospace;
   word-break: break-all;
+  text-align: center;
+  max-width: 230px;
 }
-.lobby-adapter {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
+.host .qr-arrow {
+  font-size: 32px;
+  font-weight: 700;
+  color: #2563eb;
 }
 .lobby-players {
   display: flex;
@@ -630,6 +719,21 @@ fieldset.settings-row legend {
   width: 100%;
   margin: 0 auto;
 }
+.past-games-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.past-games .past-games-all {
+  font-weight: 600;
+  padding: 8px 14px;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  background: #eff6ff;
+  text-decoration: none;
+}
 .past-games table {
   width: 100%;
   border-collapse: collapse;
@@ -888,5 +992,19 @@ a.button-link {
   margin: 0;
   color: #6b6b6b;
   font-size: 14px;
+  text-align: center;
+}
+
+/* Вторичная кнопка-ссылка внутри формы входа («Отмена», «Под другим именем»). */
+.join .player-leave {
+  padding: 8px;
+  font-size: 17px;
+  font-weight: 400;
+  background: none;
+  color: #6b6b6b;
+}
+.join-lead {
+  margin: 0 0 8px;
+  font-size: 20px;
   text-align: center;
 }

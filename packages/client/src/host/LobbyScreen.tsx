@@ -1,23 +1,29 @@
 import { CLOCK_SYNC, MAX_PLAYERS, MIN_PLAYERS, valueButtons, type HostPlayer, type HostView } from '@svoya/shared';
 import { useEffect, useState } from 'react';
-import { useLanAddresses, useQr } from '../board/useJoinLink';
+import { QrPair } from '../board/QrPair';
+import { useLanAddresses } from '../board/useJoinLink';
 import { PlayerDialog } from './PlayerDialogs';
 import { SettingsDialog } from './SettingsForm';
+import { WifiForm } from './WifiForm';
 import { unlockAudio } from './sound';
 import type { HostApi } from './useHost';
 
 /** Экран «Лобби» (7.1): QR-код и ссылка, подключившиеся игроки, настройки, старт. */
 export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
-  const lan = useLanAddresses();
+  // Сети ноутбука читаются при открытии лобби и по кнопке ⟳ — например, если хот-спот
+  // включили уже после запуска программы.
+  const [netKey, setNetKey] = useState(0);
+  const lan = useLanAddresses(netKey);
   const [selected, setSelected] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editing, setEditing] = useState<HostPlayer | null>(null);
 
-  const address = selected ?? lan[0]?.address ?? null;
+  // Выбранная сеть могла пропасть после обновления списка — тогда берём первую.
+  const address = (selected && lan.some((a) => a.address === selected) ? selected : lan[0]?.address) ?? null;
+  const adapterName = lan.find((a) => a.address === address)?.name ?? null;
   // Порт тот же, что у пульта: в разработке это Vite, в сборке — сам сервер.
   const port = window.location.port ? `:${window.location.port}` : '';
   const link = address ? `http://${address}${port}/play` : null;
-  const qr = useQr(link, 320);
 
   // Табло на проекторе показывает тот же QR-код, что выбран здесь.
   const { send, status } = api;
@@ -32,20 +38,46 @@ export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
     <div className="lobby">
       <section className="panel lobby-join">
         <h2>Подключение игроков</h2>
-        {qr ? <img className="qr" src={qr} alt="QR-код для входа" /> : <div className="qr qr-empty">Нет сети</div>}
-        {link ? <div className="lobby-link">{link}</div> : <p className="muted">Не найден адрес в локальной сети</p>}
-        {lan.length > 1 && (
-          <label className="lobby-adapter">
-            Сеть:
-            <select value={address ?? ''} onChange={(e) => setSelected(e.target.value)}>
-              {lan.map((a) => (
-                <option key={a.address} value={a.address}>
-                  {a.name} — {a.address}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <div className="lobby-adapter">
+          <label htmlFor="lobby-network">Сеть ноутбука</label>
+          <span className="lobby-network">
+            {lan.length > 0 ? (
+              <select
+                id="lobby-network"
+                value={address ?? ''}
+                onChange={(e) => setSelected(e.target.value)}
+                disabled={lan.length < 2}
+              >
+                {lan.map((a) => (
+                  <option key={a.address} value={a.address}>
+                    {a.name} — {a.address}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span id="lobby-network" className="muted">
+                Не найден адрес в локальной сети
+              </span>
+            )}
+            <button
+              type="button"
+              className="lobby-refresh"
+              title="Обновить список сетей"
+              aria-label="Обновить список сетей"
+              onClick={() => setNetKey((k) => k + 1)}
+            >
+              ⟳
+            </button>
+          </span>
+        </div>
+        <WifiForm
+          adapterName={adapterName}
+          reloadKey={netKey}
+          current={view.wifi ?? null}
+          onGenerate={(wifi) => send({ type: 'setWifi', wifi })}
+          onClear={() => send({ type: 'setWifi', wifi: null })}
+        />
+        <QrPair wifi={view.wifi ?? null} link={link} variant="host" qrWidth={320} />
         <p className="muted small">Телефоны должны быть в той же Wi-Fi сети, что и этот ноутбук.</p>
       </section>
 
@@ -71,7 +103,7 @@ export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
         <div className="lobby-summary">
           <span>Нажатие {s.buzzTimeoutMs ? `${s.buzzTimeoutMs / 1000} с` : 'без лимита'}</span>
           <span>Ответ {s.answerTimeoutMs ? `${s.answerTimeoutMs / 1000} с` : 'без лимита'}</span>
-          <span>{valueButtons(s.valueStep).join('/')}</span>
+          <span>{valueButtons(s).join('/')}</span>
           <span>Минусы: {{ full: 'полные', half: 'половинчатые', none: 'нет' }[s.penaltyMode]}</span>
           <button type="button" className="link" onClick={() => setSettingsOpen(true)}>
             Настройки

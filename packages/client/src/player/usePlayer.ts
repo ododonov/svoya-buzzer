@@ -13,6 +13,12 @@ const JOIN_ERRORS: Record<string, string> = {
   bad_message: 'Имя должно быть от 1 до 20 символов',
 };
 
+const RENAME_ERRORS: Record<string, string> = {
+  name_taken: 'Это имя уже занято — выберите другое',
+  invalid_phase: 'Игра уже завершена — имя не поменять',
+  bad_message: 'Имя должно быть от 1 до 20 символов',
+};
+
 export interface PlayerState {
   /** Имя введено и сохранено; null — показываем форму входа. */
   creds: PlayerCreds | null;
@@ -22,7 +28,19 @@ export interface PlayerState {
   notice: string | null;
   /** Сервер работает, но игру ещё не создали. */
   waitingForGame: boolean;
+  /**
+   * Ведущий создал новую игру, а этот телефон в неё не входил. Игрок сам решает,
+   * войти ли под прежним именем — лобби новой игры начинается пустым.
+   */
+  newGameOffer: boolean;
+  /** Ошибка смены имени; null — нет. */
+  renameError: string | null;
   join(name: string): void;
+  /** Войти в новую игру под прежним именем. */
+  joinNewGame(): void;
+  /** Сменить имя, оставаясь тем же игроком со своим счётом. */
+  rename(name: string): void;
+  clearRenameError(): void;
   /** Нажатие: e.timeStamp из pointerdown (часы performance.now). */
   buzz(timeStamp: number): void;
   leave(): void;
@@ -36,25 +54,46 @@ export function usePlayer(conn: Connection): PlayerState {
   const [pressed, setPressed] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [waitingForGame, setWaitingForGame] = useState(false);
+  const [newGameOffer, setNewGameOffer] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
   const credsRef = useRef(creds);
   credsRef.current = creds;
   const joinPending = useRef(false);
+  const renamePending = useRef(false);
+  /**
+   * Игрок сам попросил войти (форма имени или «Войти в новую игру»). Пока он ещё
+   * не вошёл, сервер может создать для него место. Остальные входы — автоматические
+   * переподключения (rejoin): они только возвращают на прежнее место.
+   */
+  const wantsToJoin = useRef(false);
+  const offerShown = useRef(false);
   const retryTimer = useRef<number | null>(null);
 
   const sendJoin = useCallback(() => {
     const c = credsRef.current;
-    if (!c) return;
-    joinPending.current = conn.send(c.token ? { type: 'join', name: c.name, token: c.token } : { type: 'join', name: c.name });
+    if (!c || offerShown.current) return;
+    const rejoin = wantsToJoin.current ? {} : { rejoin: true };
+    joinPending.current = conn.send({ type: 'join', name: c.name, ...(c.token ? { token: c.token } : {}), ...rejoin });
   }, [conn]);
 
-  const forget = useCallback((message: string | null) => {
-    setCreds(null);
-    saveCreds(null);
-    setView(null);
-    setNotice(message);
+  const updateCreds = useCallback((next: PlayerCreds | null) => {
+    credsRef.current = next;
+    setCreds(next);
+    saveCreds(next);
   }, []);
+
+  const forget = useCallback(
+    (message: string | null) => {
+      updateCreds(null);
+      setView(null);
+      setNotice(message);
+      offerShown.current = false;
+      setNewGameOffer(false);
+    },
+    [updateCreds],
+  );
 
   // Вход при каждом (пере)подключении; первый вход по форме отправляет join().
   // Первый снимок после переподключения принимается всегда: сервер мог перезапуститься
@@ -75,19 +114,24 @@ export function usePlayer(conn: Connection): PlayerState {
         switch (m.type) {
           case 'joined': {
             joinPending.current = false;
+            wantsToJoin.current = false;
             setWaitingForGame(false);
             setNotice(null);
             const c = credsRef.current;
-            if (c) {
-              const next = { name: c.name, token: m.token };
-              setCreds(next);
-              saveCreds(next);
-            }
+            if (c) updateCreds({ name: c.name, token: m.token });
             return;
           }
           case 'state': {
             if (m.view.role !== 'player') return;
             const next = m.view;
+            // Имя на сервере главное: его мог поменять ведущий или сам игрок. Сохраняем его,
+            // чтобы и вход по имени (без токена) находил игрока.
+            const c = credsRef.current;
+            if (c && c.name !== next.me.name) {
+              updateCreds({ ...c, name: next.me.name });
+              renamePending.current = false;
+              setRenameError(null);
+            }
             const force = acceptAnyVersion.current;
             acceptAnyVersion.current = false;
             setView((prev) => (!force && prev && prev.version > next.version ? prev : next));
@@ -99,16 +143,19 @@ export function usePlayer(conn: Connection): PlayerState {
           case 'error':
             if (m.code === 'kicked') return forget('Ведущий удалил вас из игры');
             if (m.code === 'new_game') {
-              // Ведущий создал новую игру: входим заново под тем же именем, без старого токена.
+              // Ведущий создал новую игру (или телефон вернулся уже после этого): сами в неё
+              // не входим — предлагаем игроку кнопку «Войти в новую игру».
+              joinPending.current = false;
               const c = credsRef.current;
-              if (c) {
-                const next = { name: c.name };
-                credsRef.current = next;
-                setCreds(next);
-                saveCreds(next);
-              }
+              if (c) updateCreds({ name: c.name });
               setView(null);
-              sendJoin();
+              offerShown.current = true;
+              setNewGameOffer(true);
+              return;
+            }
+            if (renamePending.current && m.code !== 'rate_limited') {
+              renamePending.current = false;
+              setRenameError(RENAME_ERRORS[m.code] ?? m.message);
               return;
             }
             if (!joinPending.current) return;
@@ -127,7 +174,7 @@ export function usePlayer(conn: Connection): PlayerState {
             return;
         }
       }),
-    [conn, sendJoin, forget],
+    [conn, sendJoin, forget, updateCreds],
   );
 
   useEffect(
@@ -165,15 +212,33 @@ export function usePlayer(conn: Connection): PlayerState {
 
   const join = useCallback(
     (name: string) => {
-      const next = { name: name.trim() };
-      credsRef.current = next;
-      setCreds(next);
-      saveCreds(next);
+      updateCreds({ name: name.trim() });
       setNotice(null);
+      wantsToJoin.current = true;
+      offerShown.current = false;
+      setNewGameOffer(false);
       if (conn.status === 'open') sendJoin();
     },
-    [conn, sendJoin],
+    [conn, sendJoin, updateCreds],
   );
+
+  const joinNewGame = useCallback(() => {
+    wantsToJoin.current = true;
+    offerShown.current = false;
+    setNewGameOffer(false);
+    if (conn.status === 'open') sendJoin();
+  }, [conn, sendJoin]);
+
+  const rename = useCallback(
+    (name: string) => {
+      setRenameError(null);
+      renamePending.current = conn.send({ type: 'renameSelf', name: name.trim() });
+      if (!renamePending.current) setRenameError('Нет связи с сервером — попробуйте ещё раз');
+    },
+    [conn],
+  );
+
+  const clearRenameError = useCallback(() => setRenameError(null), []);
 
   const buzz = useCallback(
     (timeStamp: number) => {
@@ -187,5 +252,19 @@ export function usePlayer(conn: Connection): PlayerState {
 
   const leave = useCallback(() => forget(null), [forget]);
 
-  return { creds, view, screen, notice, waitingForGame, join, buzz, leave };
+  return {
+    creds,
+    view,
+    screen,
+    notice,
+    waitingForGame,
+    newGameOffer,
+    renameError,
+    join,
+    joinNewGame,
+    rename,
+    clearRenameError,
+    buzz,
+    leave,
+  };
 }

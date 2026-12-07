@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { GameSettingsSchema, ValueSchema } from './settings';
+import { WifiSchema } from './wifi';
 
 /** Состояния игрового автомата (раздел 4). */
 export const PhaseSchema = z.enum([
@@ -86,6 +87,8 @@ export const HostViewSchema = z.object({
    * в этот момент, сброшен. Флаг снимается при открытии следующего вопроса.
    */
   recovered: z.boolean(),
+  /** Wi-Fi для QR-кода, если ведущий его сгенерировал (добавляет шлюз, в памяти сервера). */
+  wifi: WifiSchema.nullable().optional(),
 });
 export type HostView = z.infer<typeof HostViewSchema>;
 
@@ -101,6 +104,8 @@ export const BoardViewSchema = z.object({
   phase: PhaseSchema,
   /** Ссылка для QR-кода, выбранная на пульте; null — табло выберет адрес само. */
   joinUrl: z.string().nullable(),
+  /** Wi-Fi для второго QR-кода «сначала подключитесь к сети»; null — не задан. */
+  wifi: WifiSchema.nullable(),
   players: z.array(HostPlayerSchema.omit({ rttMs: true })),
   question: QuestionViewSchema.omit({ questionId: true, tOpen: true }).nullable(),
   buzzLog: z.array(BuzzLogEntrySchema.pick({ playerId: true, lagMs: true })),

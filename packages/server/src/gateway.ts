@@ -5,6 +5,7 @@ import {
   type ClientMessage,
   type ErrorCode,
   type ServerMessage,
+  type Wifi,
 } from '@svoya/shared';
 import type { WebSocket, WebSocketServer } from 'ws';
 import type { Clock, EngineEvent, GameEngine, Result } from './engine';
@@ -23,6 +24,8 @@ export class Gateway {
   private readonly conns = new Map<WebSocket, Conn>();
   /** Ссылка для QR на табло, выбранная на пульте (сетевой адаптер). */
   private joinUrl: string | null = null;
+  /** Wi-Fi для QR-кода: только в памяти, до перезапуска программы. */
+  private wifi: Wifi | null = null;
 
   constructor(
     wss: WebSocketServer,
@@ -68,7 +71,7 @@ export class Gateway {
       case 'watch':
         if (conn.role === 'host' || conn.role === 'player') return this.error(ws, 'bad_message', 'already joined');
         this.conns.set(ws, { role: 'board', buzzTimes: [] });
-        this.send(ws, { type: 'state', view: this.engine.boardView(this.joinUrl) });
+        this.send(ws, { type: 'state', view: this.engine.boardView(this.joinUrl, this.wifi) });
         return;
 
       case 'setJoinUrl':
@@ -77,15 +80,20 @@ export class Gateway {
         this.broadcastBoards();
         return;
 
+      case 'setWifi':
+        this.wifi = msg.wifi;
+        this.broadcastState();
+        return;
+
       case 'hostAuth':
         if (msg.token !== this.hostToken) return this.error(ws, 'unauthorized', 'wrong host token');
         this.conns.set(ws, { role: 'host', buzzTimes: [] });
-        this.send(ws, { type: 'state', view: this.engine.hostView() });
+        this.send(ws, { type: 'state', view: this.hostView() });
         return;
 
       case 'join': {
         if (conn.role === 'host') return this.error(ws, 'bad_message', 'host cannot join as player');
-        const r = this.engine.join(msg.name, msg.token);
+        const r = this.engine.join(msg.name, msg.token, msg.rejoin ?? false);
         if (!r.ok) return this.error(ws, r.code, r.message);
         const { playerId, token } = r.value;
         // Тот же игрок с другого соединения (перезагрузка страницы) — старое закрываем.
@@ -100,6 +108,10 @@ export class Gateway {
         this.sendPlayerState(ws, playerId);
         return;
       }
+
+      case 'renameSelf':
+        if (conn.role !== 'player') return this.error(ws, 'not_joined', 'join first');
+        return this.reply(ws, this.engine.renamePlayer(conn.playerId, msg.name));
 
       case 'buzz': {
         if (conn.role !== 'player') return this.error(ws, 'not_joined', 'join first');
@@ -162,7 +174,8 @@ export class Gateway {
       case 'finished':
         return;
       case 'gameCreated':
-        // Новая игра: прежние игроки должны войти заново (клиент повторит join).
+        // Новая игра: прежние игроки выходят из неё. Телефон покажет «Войти в новую игру»,
+        // лобби новой игры начинается пустым.
         for (const [ws, conn] of this.conns) {
           if (conn.role === 'player') {
             this.conns.set(ws, { role: 'anon', buzzTimes: [] });
@@ -174,7 +187,7 @@ export class Gateway {
   }
 
   private broadcastState(): void {
-    const hostView = this.engine.hostView();
+    const hostView = this.hostView();
     for (const [ws, conn] of this.conns) {
       if (conn.role === 'host') this.send(ws, { type: 'state', view: hostView });
       else if (conn.role === 'player') this.sendPlayerState(ws, conn.playerId);
@@ -186,9 +199,13 @@ export class Gateway {
     let view: ReturnType<GameEngine['boardView']> | null = null;
     for (const [ws, conn] of this.conns) {
       if (conn.role !== 'board') continue;
-      view ??= this.engine.boardView(this.joinUrl);
+      view ??= this.engine.boardView(this.joinUrl, this.wifi);
       this.send(ws, { type: 'state', view });
     }
+  }
+
+  private hostView() {
+    return { ...this.engine.hostView(), wifi: this.wifi };
   }
 
   private sendPlayerState(ws: WebSocket, playerId: string): void {

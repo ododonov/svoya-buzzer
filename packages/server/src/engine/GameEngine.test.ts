@@ -80,6 +80,27 @@ describe('лобби и игроки', () => {
     expect(host().players.find((p) => p.id === ids.b)).toMatchObject({ score: 300, connected: true, name: 'Борис' });
   });
 
+  it('автоматический повторный вход не создаёт нового игрока', () => {
+    expect(engine.join('Гость', undefined, true)).toMatchObject({ ok: false, code: 'new_game' });
+    expect(host().players).toHaveLength(3);
+    engine.disconnect(ids.a);
+    expect(must(engine.join('аня', undefined, true))).toMatchObject({ playerId: ids.a, reconnected: true });
+  });
+
+  it('после смены имени игрок остаётся тем же и возвращается по новому имени', () => {
+    must(engine.adjustScore(ids.b, 100));
+    must(engine.renamePlayer(ids.b, 'Боря'));
+    engine.disconnect(ids.b);
+    expect(must(engine.join('Боря', undefined, true))).toMatchObject({ playerId: ids.b, reconnected: true });
+    expect(host().players.find((p) => p.id === ids.b)).toMatchObject({ name: 'Боря', score: 100 });
+    expect(host().players).toHaveLength(3);
+  });
+
+  it('после завершения игры имя не меняется', () => {
+    must(engine.finishGame());
+    expect(engine.renamePlayer(ids.a, 'Новое')).toMatchObject({ ok: false, code: 'invalid_phase' });
+  });
+
   it('занять имя игрока, который на связи, нельзя', () => {
     expect(engine.join('Борис')).toMatchObject({ ok: false, code: 'name_taken' });
   });
@@ -488,6 +509,15 @@ describe('восстановление после перезапуска', () =>
     // Отмена работает по восстановленному журналу.
     must(restored.undo());
     expect(restored.scoreOf(ids.b)).toBe(0);
+  });
+
+  it('снимок версии 0.2 без стартового номинала: кнопки начинаются с шага, как раньше', () => {
+    must(engine.updateSettings({ valueStep: 200 }));
+    const snap = JSON.parse(JSON.stringify(engine.snapshot()));
+    delete snap.game.settings.valueStart;
+    const restored = new GameEngine(vt, vt);
+    restored.restore(snap);
+    expect(restored.hostView().settings).toMatchObject({ valueStart: 200, valueStep: 200 });
   });
 
   it('вопрос в полёте сбрасывается, телефоны входят по прежним токенам', () => {

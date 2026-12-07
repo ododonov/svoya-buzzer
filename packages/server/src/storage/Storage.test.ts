@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { csvFileName, resultsCsv } from './csv';
+import { allResultsCsv, csvFileName, resultsCsv } from './csv';
 import { Storage } from './Storage';
 
 let storage: Storage;
@@ -44,6 +44,14 @@ describe('Storage', () => {
         topScore: 500,
       },
     ]);
+    const other = { ...meta, id: '99999999-2222-3333-4444-555555555555', title: 'Суббота' };
+    storage.finish(other, [{ playerId: 'p1', name: 'Гена', score: 40, place: 1 }], [], 9000);
+    expect(storage.allResults().map((r) => [r.title, r.place, r.name, r.score])).toEqual([
+      ['Пятница', 1, 'Аня', 500],
+      ['Пятница', 1, 'Борис', 500],
+      ['Пятница', 3, 'Вика', -100],
+      ['Суббота', 1, 'Гена', 40],
+    ]);
     expect(storage.results(meta.id)).toEqual([
       { place: 1, name: 'Аня', score: 500 },
       { place: 1, name: 'Борис', score: 500 },
@@ -60,6 +68,15 @@ describe('CSV', () => {
     ]);
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv.slice(1)).toBe('место;имя;счёт\r\n1;Аня;500\r\n2;"Борис; ""Бо""";-100\r\n');
+  });
+
+  it('все игры одним файлом: дата, игра, место, имя, счёт', () => {
+    const at = new Date(2026, 11, 7, 18, 5).getTime();
+    const csv = allResultsCsv([
+      { title: 'Бой 1', finishedAt: at, place: 1, name: 'Аня', score: 50 },
+      { title: 'Бой 1', finishedAt: at, place: 2, name: 'Борис', score: 10 },
+    ]);
+    expect(csv.slice(1)).toBe('дата;игра;место;имя;счёт\r\n2026-12-07 18:05;Бой 1;1;Аня;50\r\n2026-12-07 18:05;Бой 1;2;Борис;10\r\n');
   });
 
   it('имя файла без запрещённых символов', () => {

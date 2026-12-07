@@ -26,6 +26,12 @@ export interface StoredResult {
   score: number;
 }
 
+/** Строка общей выгрузки: итог игрока вместе с игрой. */
+export interface StoredGameResult extends StoredResult {
+  title: string;
+  finishedAt: number;
+}
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS games (
   id TEXT PRIMARY KEY,
@@ -163,6 +169,18 @@ export class Storage {
     return this.db
       .prepare('SELECT place, name, final_score AS score FROM game_players WHERE game_id = ? ORDER BY place, name')
       .all(gameId) as unknown as StoredResult[];
+  }
+
+  /** Итоги всех завершённых игр: по времени завершения, внутри игры — по месту. */
+  allResults(): StoredGameResult[] {
+    return this.db
+      .prepare(
+        `SELECT g.title AS title, g.finished_at AS finishedAt, p.place AS place, p.name AS name, p.final_score AS score
+         FROM games g JOIN game_players p ON p.game_id = g.id
+         WHERE g.status = 'finished'
+         ORDER BY g.finished_at, g.id, p.place, p.name`,
+      )
+      .all() as unknown as StoredGameResult[];
   }
 
   close(): void {

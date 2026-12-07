@@ -10,6 +10,7 @@ interface GameSummary {
 }
 
 export const csvUrl = (gameId: string) => `/api/games/${gameId}/results.csv`;
+export const ALL_CSV_URL = '/api/games/results.csv';
 
 /** Список прошлых игр с победителем и выгрузкой итогов в CSV (F12). */
 export function PastGames() {
@@ -24,7 +25,14 @@ export function PastGames() {
   if (games === null) return null;
   return (
     <section className="panel past-games">
-      <h2>Прошлые игры</h2>
+      <div className="past-games-head">
+        <h2>Прошлые игры</h2>
+        {games.length > 0 && (
+          <a className="past-games-all" href={ALL_CSV_URL} download>
+            Скачать все результаты в CSV
+          </a>
+        )}
+      </div>
       {games.length === 0 ? (
         <p className="muted">Завершённых игр пока нет</p>
       ) : (

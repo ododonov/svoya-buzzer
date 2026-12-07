@@ -6,6 +6,7 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   penaltyFor,
+  upgradeSettings,
   type BuzzLogEntry,
   type GameSettings,
   type GameSettingsInput,
@@ -16,6 +17,7 @@ import {
   type PlayerOutcome,
   type PlayerView,
   type Verdict,
+  type Wifi,
 } from '@svoya/shared';
 import { buildLog, pickWinner, plausibleStamp, type BuzzRecord } from './buzz';
 import {
@@ -237,7 +239,7 @@ export class GameEngine {
     this.game = {
       id: s.game.id,
       title: s.game.title,
-      settings: GameSettingsSchema.parse(s.game.settings),
+      settings: GameSettingsSchema.parse(upgradeSettings(s.game.settings)),
       phase: inQuestion ? 'idle' : s.game.phase,
       value: null,
       players: new Map(s.game.players.map((p) => [p.id, { ...p, connected: false, rttMs: null }])),
@@ -269,7 +271,16 @@ export class GameEngine {
 
   /* ───────────── игроки ───────────── */
 
-  join(name: string, token?: string): Result<{ playerId: string; token: string; reconnected: boolean }> {
+  /**
+   * Вход игрока. rejoin — автоматический повторный вход телефона: он только возвращает
+   * на прежнее место и никогда не создаёт нового игрока, чтобы после «Создать игру»
+   * телефоны прошлой игры не попадали в новое лобби сами (ответ new_game).
+   */
+  join(
+    name: string,
+    token?: string,
+    rejoin = false,
+  ): Result<{ playerId: string; token: string; reconnected: boolean }> {
     const g = this.game;
     if (!g) return fail('no_game', 'Игра ещё не создана');
 
@@ -290,6 +301,7 @@ export class GameEngine {
     const byName = this.playerByName(clean);
     if (byName && !byName.connected) return reconnect(byName);
 
+    if (rejoin) return fail('new_game', 'Вас нет в текущей игре');
     if (g.phase === 'finished') return fail('invalid_phase', 'Игра завершена');
     if (byName) return fail('name_taken', 'Это имя уже занято игроком, который сейчас на связи');
     if (g.players.size >= MAX_PLAYERS) return fail('game_full', `В игре уже ${MAX_PLAYERS} игрока`);
@@ -328,6 +340,8 @@ export class GameEngine {
     if (!g) return fail('no_game', 'Игра не создана');
     const p = g.players.get(playerId);
     if (!p) return fail('not_found', 'Игрок не найден');
+    // Итоги завершённой игры уже записаны — имя в них не поменять.
+    if (g.phase === 'finished') return fail('invalid_phase', 'Игра уже завершена');
     const clean = name.trim();
     if (this.nameTaken(clean, playerId)) return fail('name_taken', 'Это имя уже занято');
     p.name = clean;
@@ -589,7 +603,7 @@ export class GameEngine {
   }
 
   /** Снимок для табло на проекторе (F14): то же, что у пульта, без служебных полей. */
-  boardView(joinUrl: string | null): BoardView {
+  boardView(joinUrl: string | null, wifi: Wifi | null = null): BoardView {
     const h = this.hostView();
     return {
       role: 'board',
@@ -598,6 +612,7 @@ export class GameEngine {
       title: h.title,
       phase: h.phase,
       joinUrl,
+      wifi,
       players: h.players.map(({ rttMs: _rtt, ...p }) => p),
       question: h.question
         ? {

@@ -180,6 +180,52 @@ describe('WebSocket-шлюз', () => {
     await host.state<HostView>((v) => v.players.some((p) => p.id === p1.playerId && p.connected));
   });
 
+  it('игрок сам меняет имя и остаётся в игре со счётом', async () => {
+    const host = await hostClient();
+    host.send({ type: 'createGame', title: 'Т' });
+    await host.state<HostView>((v) => v.gameId !== null);
+    const p1 = await playerClient('Олег');
+    await playerClient('Ира');
+    host.send({ type: 'startGame' });
+    host.send({ type: 'adjustScore', playerId: p1.playerId, delta: 30 });
+    await host.state<HostView>((v) => v.players.some((p) => p.score === 30));
+
+    p1.c.send({ type: 'renameSelf', name: 'ира' });
+    expect(await p1.c.waitFor((m) => m.type === 'error')).toMatchObject({ code: 'name_taken' });
+
+    p1.c.send({ type: 'renameSelf', name: 'Олег Д.' });
+    const view = await p1.c.state<PlayerView>((v) => v.me.name === 'Олег Д.');
+    expect(view.me).toMatchObject({ id: p1.playerId, score: 30 });
+    const hv = await host.state<HostView>((v) => v.players.some((p) => p.name === 'Олег Д.'));
+    expect(hv.players).toHaveLength(2);
+  });
+
+  it('после «Создать игру» телефоны прошлой игры не попадают в новое лобби сами', async () => {
+    const host = await hostClient();
+    host.send({ type: 'createGame', title: 'Первая' });
+    await host.state<HostView>((v) => v.gameId !== null);
+    const p1 = await playerClient('Олег');
+    await playerClient('Ира');
+    host.send({ type: 'startGame' });
+    host.send({ type: 'finishGame' });
+    await host.state<HostView>((v) => v.phase === 'finished');
+
+    host.send({ type: 'createGame', title: 'Вторая' });
+    expect(await p1.c.waitFor((m) => m.type === 'error' && m.code === 'new_game')).toBeTruthy();
+    const lobby = await host.state<HostView>((v) => v.title === 'Вторая');
+    expect(lobby.players).toHaveLength(0);
+
+    // Переподключение со старым токеном — только предложение войти, не вход.
+    p1.c.clear();
+    p1.c.send({ type: 'join', name: 'Олег', token: p1.token, rejoin: true });
+    expect(await p1.c.waitFor((m) => m.type === 'error')).toMatchObject({ code: 'new_game' });
+
+    // Игрок нажал «Войти в новую игру».
+    p1.c.send({ type: 'join', name: 'Олег' });
+    await p1.c.waitFor((m) => m.type === 'joined');
+    await host.state<HostView>((v) => v.players.length === 1 && v.players[0]?.name === 'Олег');
+  });
+
   it('ограничивает частоту нажатий', async () => {
     const host = await hostClient();
     host.send({ type: 'createGame', title: 'Т' });

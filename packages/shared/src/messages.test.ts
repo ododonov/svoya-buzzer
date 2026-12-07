@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HOST_ONLY_TYPES, HostMessageSchema, parseClientMessage, parseServerMessage } from './messages';
-import { DEFAULT_SETTINGS, GameSettingsSchema, penaltyFor, valueButtons } from './settings';
+import { DEFAULT_SETTINGS, GameSettingsSchema, penaltyFor, upgradeSettings, valueButtons } from './settings';
 
 describe('parseClientMessage', () => {
   it('принимает вход игрока и обрезает пробелы в имени', () => {
@@ -54,7 +54,8 @@ describe('HOST_ONLY_TYPES', () => {
 describe('настройки', () => {
   it('значения по умолчанию соответствуют ТЗ', () => {
     expect(GameSettingsSchema.parse({})).toEqual({
-      valueStep: 100,
+      valueStart: 10,
+      valueStep: 10,
       penaltyMode: 'full',
       buzzTimeoutMs: 7000,
       answerTimeoutMs: 7000,
@@ -63,10 +64,12 @@ describe('настройки', () => {
     expect(GameSettingsSchema.parse({})).toEqual(DEFAULT_SETTINGS);
   });
 
-  it('пять кнопок номиналов = шаг × 1…5', () => {
-    expect(valueButtons(10)).toEqual([10, 20, 30, 40, 50]);
-    expect(valueButtons(100)).toEqual([100, 200, 300, 400, 500]);
-    expect(valueButtons(200)).toEqual([200, 400, 600, 800, 1000]);
+  it('пять кнопок номиналов: старт, старт + шаг, …', () => {
+    expect(valueButtons({ valueStart: 10, valueStep: 10 })).toEqual([10, 20, 30, 40, 50]);
+    expect(valueButtons({ valueStart: 100, valueStep: 100 })).toEqual([100, 200, 300, 400, 500]);
+    expect(valueButtons({ valueStart: 50, valueStep: 25 })).toEqual([50, 75, 100, 125, 150]);
+    expect(upgradeSettings({ valueStep: 200 })).toEqual({ valueStep: 200, valueStart: 200 });
+    expect(upgradeSettings({ valueStart: 10, valueStep: 200 })).toEqual({ valueStart: 10, valueStep: 200 });
   });
 
   it('штраф по режиму минусов', () => {

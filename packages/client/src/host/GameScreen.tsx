@@ -16,7 +16,7 @@ export function GameScreen({ api, view }: { api: HostApi; view: HostView }) {
   const modalOpen = editingId !== null || settingsOpen;
   const nameOf = (id: string | null | undefined) => view.players.find((p) => p.id === id)?.name ?? '—';
   const answering = question?.answeringPlayerId ?? null;
-  const values = valueButtons(settings.valueStep);
+  const values = valueButtons(settings);
 
   const inQuestion = phase === 'armed' || phase === 'collecting' || phase === 'answering';
   const can = {

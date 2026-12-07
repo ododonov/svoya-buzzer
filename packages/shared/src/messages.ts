@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { PLAYER_NAME_MAX, PLAYER_NAME_MIN } from './constants';
 import { GameSettingsPatchSchema, GameSettingsSchema, ValueSchema } from './settings';
 import { BoardViewSchema, HostViewSchema, PlayerIdSchema, PlayerViewSchema } from './state';
+import { WifiSchema } from './wifi';
 
 /** Имя игрока: обрезаются пробелы по краям, 1–20 символов (F2). */
 export const PlayerNameSchema = z.string().trim().min(PLAYER_NAME_MIN).max(PLAYER_NAME_MAX);
@@ -14,6 +15,18 @@ export const JoinMsg = z.object({
   type: z.literal('join'),
   name: PlayerNameSchema,
   token: TokenSchema.optional(),
+  /**
+   * Автоматический повторный вход (переподключение): только вернуться на своё место.
+   * Если места нет (например, ведущий создал новую игру), сервер отвечает new_game,
+   * а игрок сам решает, входить ли в новую игру.
+   */
+  rejoin: z.boolean().optional(),
+});
+
+/** Игрок меняет своё имя, оставаясь тем же игроком со своим счётом. */
+export const RenameSelfMsg = z.object({
+  type: z.literal('renameSelf'),
+  name: PlayerNameSchema,
 });
 
 export const PingMsg = z.object({
@@ -40,6 +53,12 @@ export const WatchMsg = z.object({ type: z.literal('watch') });
 export const SetJoinUrlMsg = z.object({
   type: z.literal('setJoinUrl'),
   url: z.url({ protocol: /^https?$/ }).max(200),
+});
+
+/** Wi-Fi для QR-кода на пульте и табло; null — убрать. Хранится только в памяти сервера. */
+export const SetWifiMsg = z.object({
+  type: z.literal('setWifi'),
+  wifi: WifiSchema.nullable(),
 });
 
 /** Авторизация пульта: токен выдаётся только по HTTP с localhost. */
@@ -106,12 +125,13 @@ export const UndoMsg = z.object({ type: z.literal('undo') });
 
 export const FinishGameMsg = z.object({ type: z.literal('finishGame') });
 
-export const PlayerMessageSchema = z.discriminatedUnion('type', [JoinMsg, PingMsg, BuzzMsg, WatchMsg]);
+export const PlayerMessageSchema = z.discriminatedUnion('type', [JoinMsg, RenameSelfMsg, PingMsg, BuzzMsg, WatchMsg]);
 export type PlayerMessage = z.infer<typeof PlayerMessageSchema>;
 
 export const HostMessageSchema = z.discriminatedUnion('type', [
   HostAuthMsg,
   SetJoinUrlMsg,
+  SetWifiMsg,
   CreateGameMsg,
   UpdateSettingsMsg,
   StartGameMsg,
@@ -130,11 +150,13 @@ export type HostMessage = z.infer<typeof HostMessageSchema>;
 /** Любое сообщение от клиента. Пинг шлёт и пульт — чтобы мерить свою задержку. */
 export const ClientMessageSchema = z.discriminatedUnion('type', [
   JoinMsg,
+  RenameSelfMsg,
   PingMsg,
   BuzzMsg,
   WatchMsg,
   HostAuthMsg,
   SetJoinUrlMsg,
+  SetWifiMsg,
   CreateGameMsg,
   UpdateSettingsMsg,
   StartGameMsg,
@@ -154,6 +176,7 @@ export type ClientMessageType = ClientMessage['type'];
 /** Типы сообщений, которые принимаются только от авторизованного пульта. */
 export const HOST_ONLY_TYPES: ReadonlySet<ClientMessageType> = new Set<Exclude<HostMessage['type'], 'hostAuth'>>([
   'setJoinUrl',
+  'setWifi',
   'createGame',
   'updateSettings',
   'startGame',
@@ -216,7 +239,7 @@ export const ErrorCodeSchema = z.enum([
   'invalid_phase', // команда недопустима в текущем состоянии
   'rate_limited', // превышен лимит нажатий (N8)
   'kicked', // ведущий удалил игрока
-  'new_game', // ведущий создал новую игру — войти заново
+  'new_game', // ведущий создал новую игру — игрок может войти в неё заново
   'not_found', // игрок не найден
   'not_implemented', // заглушка на время разработки
 ]);

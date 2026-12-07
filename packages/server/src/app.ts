@@ -6,8 +6,9 @@ import { GameEngine, type Clock, type Scheduler } from './engine';
 import { Gateway } from './gateway';
 import { isLoopback, lanAddresses } from './network';
 import { serveStatic, type StaticSource } from './static';
-import { attachPersistence, csvFileName, resultsCsv, type Storage } from './storage';
+import { allResultsCsv, attachPersistence, csvFileName, localDateTime, resultsCsv, type Storage } from './storage';
 import { serverNow } from './time';
+import { wifiInterfaces } from './wifi';
 
 export interface App {
   server: Server;
@@ -75,6 +76,16 @@ export function createApp(options: AppOptions = {}): App {
       return;
     }
 
+    // Имена Wi-Fi сетей адаптеров — подсказка для QR-кода сети на пульте.
+    if (url.pathname === '/api/wifi') {
+      if (!fromHostMachine(req)) {
+        json(res, 403, { error: 'only available from localhost' });
+        return;
+      }
+      void wifiInterfaces().then((interfaces) => json(res, 200, { interfaces }));
+      return;
+    }
+
     if (url.pathname === '/api/health') {
       json(res, 200, { ok: true, now: clock.now() });
       return;
@@ -92,6 +103,16 @@ export function createApp(options: AppOptions = {}): App {
       }
       if (url.pathname === '/api/games') {
         json(res, 200, { games: storage.listFinished() });
+        return;
+      }
+      if (url.pathname === '/api/games/results.csv') {
+        const name = `Своя игра — все результаты ${localDateTime(Date.now()).slice(0, 10)}.csv`;
+        res.writeHead(200, {
+          'content-type': 'text/csv; charset=utf-8',
+          'content-disposition': `attachment; filename="results.csv"; filename*=UTF-8''${encodeURIComponent(name)}`,
+          'cache-control': 'no-store',
+        });
+        res.end(allResultsCsv(storage.allResults()));
         return;
       }
       const m = /^\/api\/games\/([0-9a-f-]{36})\/results\.csv$/.exec(url.pathname);

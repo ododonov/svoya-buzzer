@@ -16,7 +16,9 @@ export function PlayerPage() {
   return (
     <main className="player">
       {status !== 'open' && <div className="player-banner">Переподключаемся…</div>}
-      {player.creds ? (
+      {player.creds && player.newGameOffer ? (
+        <NewGameOffer name={player.creds.name} onJoin={player.joinNewGame} onOtherName={player.leave} />
+      ) : player.creds ? (
         <GameScreen conn={conn} player={player} />
       ) : (
         <JoinForm notice={player.notice} onJoin={player.join} />
@@ -54,6 +56,65 @@ function JoinForm({ notice, onJoin }: { notice: string | null; onJoin: (name: st
   );
 }
 
+/** Ведущий создал новую игру: войти в неё под прежним именем или под другим. */
+function NewGameOffer({ name, onJoin, onOtherName }: { name: string; onJoin: () => void; onOtherName: () => void }) {
+  return (
+    <div className="join">
+      <h1>Своя игра</h1>
+      <p className="join-lead">Ведущий начал новую игру</p>
+      <button type="button" onClick={onJoin}>
+        Войти как «{name}»
+      </button>
+      <button type="button" className="player-leave" onClick={onOtherName}>
+        Войти под другим именем
+      </button>
+    </div>
+  );
+}
+
+/** Смена имени без выхода из игры: счёт и место сохраняются. */
+function RenameForm({
+  current,
+  error,
+  onSave,
+  onClose,
+}: {
+  current: string;
+  error: string | null;
+  onSave: (name: string) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(current);
+  const clean = name.trim();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!clean) return;
+    if (clean === current) onClose();
+    else onSave(clean);
+  };
+  return (
+    <form className="join player-rename" onSubmit={submit}>
+      <label htmlFor="player-rename">Новое имя</label>
+      <input
+        id="player-rename"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        maxLength={PLAYER_NAME_MAX}
+        autoComplete="nickname"
+        autoFocus
+        enterKeyHint="done"
+      />
+      {error && <p className="join-notice">{error}</p>}
+      <button type="submit" disabled={!clean}>
+        Сохранить
+      </button>
+      <button type="button" className="player-leave" onClick={onClose}>
+        Отмена
+      </button>
+    </form>
+  );
+}
+
 interface ButtonLook {
   tone: 'idle' | 'open' | 'pressed' | 'you' | 'other';
   label: string;
@@ -86,6 +147,25 @@ function look(screen: PlayerScreen | null, waitingForGame: boolean): ButtonLook 
 function GameScreen({ conn, player }: { conn: Connection; player: ReturnType<typeof usePlayer> }) {
   const { view, screen } = player;
   const l = look(screen, player.waitingForGame);
+  const [renaming, setRenaming] = useState(false);
+  const name = view?.me.name ?? player.creds?.name ?? '';
+
+  // Имя сменилось на сервере — закрываем форму.
+  useEffect(() => setRenaming(false), [name]);
+
+  if (renaming && view) {
+    return (
+      <RenameForm
+        current={name}
+        error={player.renameError}
+        onSave={player.rename}
+        onClose={() => {
+          player.clearRenameError();
+          setRenaming(false);
+        }}
+      />
+    );
+  }
 
   const onPointerDown = (e: PointerEvent) => {
     e.preventDefault();
@@ -95,7 +175,7 @@ function GameScreen({ conn, player }: { conn: Connection; player: ReturnType<typ
   return (
     <>
       <header className="player-top">
-        <span className="player-name">{view?.me.name ?? player.creds?.name}</span>
+        <span className="player-name">{name}</span>
         <span className="player-top-right">
           {view && <span className="player-score">{view.me.score}</span>}
           <PingBadge conn={conn} />
@@ -116,10 +196,17 @@ function GameScreen({ conn, player }: { conn: Connection; player: ReturnType<typ
           <span className="player-button-value">{view.value}</span>
         )}
       </div>
-      {(screen === null || screen.kind === 'lobby' || screen.kind === 'finished') && (
+      {screen === null ? (
+        // Ещё не в игре (ждём ведущего или подключаемся) — можно вернуться к вводу имени.
         <button type="button" className="player-leave" onClick={player.leave}>
           Сменить имя
         </button>
+      ) : (
+        (screen.kind === 'lobby' || screen.kind === 'wait') && (
+          <button type="button" className="player-leave" onClick={() => setRenaming(true)}>
+            Сменить имя
+          </button>
+        )
       )}
     </>
   );

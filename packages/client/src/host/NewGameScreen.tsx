@@ -5,8 +5,9 @@ import { SettingsFields, settingsValid } from './SettingsForm';
 import { useNextTitle } from './useNextTitle';
 import type { HostApi } from './useHost';
 
-// v2: значения по умолчанию сменились (7 с на ответ) — прежняя память настроек не подхватывается.
-const LAST_SETTINGS_KEY = 'svoya.host.settings.v2';
+// v3: номиналы задаются стартом и шагом (по умолчанию 10 и 10) — прежняя память настроек
+// не подхватывается.
+const LAST_SETTINGS_KEY = 'svoya.host.settings.v3';
 
 function loadLastSettings(): GameSettings {
   try {

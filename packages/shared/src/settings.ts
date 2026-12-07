@@ -14,7 +14,9 @@ export const PenaltyModeSchema = z.enum(['full', 'half', 'none']);
 export type PenaltyMode = z.infer<typeof PenaltyModeSchema>;
 
 const fields = {
-  /** Шаг номиналов: кнопки = шаг × 1…5 (10 → 10–50, 100 → 100–500, 200 → 200–1000). */
+  /** Стартовый номинал: первая кнопка (10 → 10, 20, 30…). */
+  valueStart: z.number().int().positive().max(100_000),
+  /** Шаг номиналов: каждая следующая кнопка больше предыдущей на шаг. */
   valueStep: z.number().int().positive().max(100_000),
   penaltyMode: PenaltyModeSchema,
   /** Время ожидания нажатия, мс; 0 — без ограничения (F6). На пульте задаётся в секундах. */
@@ -26,7 +28,8 @@ const fields = {
 };
 
 export const DEFAULT_SETTINGS = {
-  valueStep: 100,
+  valueStart: 10,
+  valueStep: 10,
   penaltyMode: 'full',
   buzzTimeoutMs: 7_000,
   answerTimeoutMs: 7_000,
@@ -35,6 +38,7 @@ export const DEFAULT_SETTINGS = {
 
 /** Настройки игры (F1, F13). */
 export const GameSettingsSchema = z.object({
+  valueStart: fields.valueStart.default(DEFAULT_SETTINGS.valueStart),
   valueStep: fields.valueStep.default(DEFAULT_SETTINGS.valueStep),
   penaltyMode: fields.penaltyMode.default(DEFAULT_SETTINGS.penaltyMode),
   buzzTimeoutMs: fields.buzzTimeoutMs.default(DEFAULT_SETTINGS.buzzTimeoutMs),
@@ -49,9 +53,20 @@ export type GameSettingsInput = z.input<typeof GameSettingsSchema>;
 export const GameSettingsPatchSchema = z.object(fields).partial();
 export type GameSettingsPatch = z.infer<typeof GameSettingsPatchSchema>;
 
-/** Пять номиналов на кнопках пульта: шаг × 1…5. */
-export function valueButtons(step: number): number[] {
-  return Array.from({ length: VALUE_BUTTONS }, (_, i) => step * (i + 1));
+/** Пять номиналов на кнопках пульта: старт, старт + шаг, … старт + 4 × шаг. */
+export function valueButtons({ valueStart, valueStep }: Pick<GameSettings, 'valueStart' | 'valueStep'>): number[] {
+  return Array.from({ length: VALUE_BUTTONS }, (_, i) => valueStart + valueStep * i);
+}
+
+/**
+ * Настройки из старого снимка или записи: до версии 0.3 был только шаг, и кнопки
+ * начинались с него (100 → 100–500). Без стартового номинала берём шаг.
+ */
+export function upgradeSettings(raw: unknown): unknown {
+  if (raw && typeof raw === 'object' && !('valueStart' in raw) && 'valueStep' in raw) {
+    return { ...raw, valueStart: raw.valueStep };
+  }
+  return raw;
 }
 
 /** Штраф за неверный ответ по режиму минусов (положительное число или 0). */

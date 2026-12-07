@@ -1,6 +1,7 @@
 import { MAX_PLAYERS, type BoardView } from '@svoya/shared';
 import { useEffect, useState } from 'react';
 import { badgeOf, leaderId, rank, useBoard, type PlayerBadge } from '../board/useBoard';
+import { QrPair } from '../board/QrPair';
 import { useJoinLink, useQr } from '../board/useJoinLink';
 import { useSecondsLeft } from '../host/Countdown';
 import type { Connection } from '../net/Connection';
@@ -43,16 +44,18 @@ function Waiting() {
 
 function Lobby({ view }: { view: BoardView }) {
   const link = useJoinLink(view.joinUrl);
-  const qr = useQr(link, 640);
   return (
-    <div className="board-lobby">
+    <div className={`board-lobby${view.wifi ? ' has-wifi' : ''}`}>
       <section className="board-lobby-qr">
-        {qr ? <img src={qr} alt="QR-код для входа в игру" /> : <div className="board-qr-empty">Нет сети</div>}
-        {link && <div className="board-link">{link}</div>}
+        <QrPair wifi={view.wifi} link={link} variant="board" qrWidth={640} />
       </section>
       <section className="board-lobby-side">
         <div className="board-title">{view.title}</div>
-        <div className="board-sub">Наведите камеру телефона на QR-код и введите имя</div>
+        <div className="board-sub">
+          {view.wifi
+            ? 'Наведите камеру телефона на QR-код сети, затем — на QR-код игры и введите имя'
+            : 'Наведите камеру телефона на QR-код и введите имя'}
+        </div>
         <ul className="board-joined">
           {view.players.map((p) => (
             <li key={p.id} className={p.connected ? '' : 'is-offline'}>
@@ -65,8 +68,8 @@ function Lobby({ view }: { view: BoardView }) {
             </li>
           ))}
         </ul>
-        <div className="board-hint">Ждём начала игры</div>
       </section>
+      <div className="board-hint board-lobby-hint">Ждём начала игры</div>
     </div>
   );
 }

@@ -92,12 +92,81 @@ body.hide-cursor .board-fullscreen {
 }
 
 /* Лобби */
+.board-lobby.has-wifi {
+  grid-template-columns: auto minmax(22vw, 1fr);
+  column-gap: 3vw;
+}
+.board .qr-pair {
+  display: flex;
+  align-items: center;
+  gap: 2vw;
+}
+.board .qr-step {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5vh;
+}
+.board .qr-step figcaption {
+  font-size: 3.6vh;
+  font-weight: 700;
+}
+.board .qr-img {
+  height: 62vh;
+  aspect-ratio: 1;
+  border-radius: 2vh;
+  background: #fff;
+  padding: 1.5vh;
+  image-rendering: pixelated;
+  box-sizing: border-box;
+}
+.board .qr-pair.has-wifi .qr-img {
+  height: min(48vh, 24vw);
+}
+.board-lobby.has-wifi .board-joined li {
+  font-size: 4vh;
+  padding: 2vh 1.5vw;
+}
+.board .qr-img-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #334155;
+  font-size: 4vh;
+}
+.board .qr-sub {
+  font: 700 3vh ui-monospace, monospace;
+  max-width: min(62vh, 30vw);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.board .qr-pair.has-wifi .qr-sub {
+  max-width: none;
+  font-size: 2.4vh;
+  white-space: nowrap;
+}
+.board .qr-arrow {
+  font-size: 10vh;
+  font-weight: 800;
+  color: var(--blue);
+  line-height: 1;
+}
+
 .board-lobby {
   flex: 1;
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 5vw;
+  /* Верхняя строка — QR и боковая панель (по центру по вертикали), нижняя — подсказка. */
+  grid-template-rows: 1fr auto;
+  column-gap: 5vw;
   align-items: center;
+}
+/* «Ждём начала игры» — по центру экрана под QR и списком. */
+.board-lobby-hint {
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin-top: 0;
 }
 .board-lobby-qr {
   display: flex;
@@ -105,31 +174,10 @@ body.hide-cursor .board-fullscreen {
   align-items: center;
   gap: 2vh;
 }
-.board-lobby-qr img,
-.board-qr-empty {
-  height: 62vh;
-  aspect-ratio: 1;
-  border-radius: 2vh;
-  background: #fff;
-  padding: 1.5vh;
-  image-rendering: pixelated;
-}
-.board-qr-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #334155;
-  font-size: 4vh;
-}
-.board-link {
-  font: 700 3vh ui-monospace, monospace;
-}
 .board-lobby-side {
   display: flex;
   flex-direction: column;
   gap: 2.5vh;
-  height: 100%;
-  padding: 4vh 0;
 }
 .board-joined {
   list-style: none;

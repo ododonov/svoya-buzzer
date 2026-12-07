@@ -10,7 +10,8 @@ interface LanAddress {
 export const isVirtualAdapter = (a: LanAddress) =>
   /vEthernet|WSL|Hyper-V|VirtualBox|VMware|Loopback/i.test(a.name);
 
-export function useLanAddresses(): LanAddress[] {
+/** Адреса ноутбука в локальной сети. Смена reloadKey перечитывает список (новая сеть). */
+export function useLanAddresses(reloadKey = 0): LanAddress[] {
   const [list, setList] = useState<LanAddress[]>([]);
   useEffect(() => {
     fetch('/api/lan')
@@ -19,7 +20,7 @@ export function useLanAddresses(): LanAddress[] {
         setList([...addresses].sort((a, b) => Number(isVirtualAdapter(a)) - Number(isVirtualAdapter(b)))),
       )
       .catch(() => setList([]));
-  }, []);
+  }, [reloadKey]);
   return list;
 }
 
