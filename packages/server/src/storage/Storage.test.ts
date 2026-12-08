@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { allResultsCsv, csvFileName, resultsCsv } from './csv';
+import { csvFileName, resultsCsv } from './csv';
+import type { ScoreEvent } from '../engine';
 import { Storage } from './Storage';
 
 let storage: Storage;
@@ -52,44 +53,98 @@ describe('Storage', () => {
         players: 3,
         winners: ['Аня', 'Борис'],
         topScore: 500,
+        results: [
+          { place: 1, name: 'Аня', score: 500, plusScore: 500 },
+          { place: 1, name: 'Борис', score: 500, plusScore: 500 },
+          { place: 3, name: 'Вика', score: -100, plusScore: -100 },
+        ],
       },
     ]);
     const other = { ...meta, id: '99999999-2222-3333-4444-555555555555', title: 'Суббота' };
     storage.finish(other, [{ playerId: 'p1', name: 'Гена', score: 40, place: 1 }], [], 9000);
-    expect(storage.allResults().map((r) => [r.title, r.place, r.name, r.score])).toEqual([
-      ['Пятница', 1, 'Аня', 500],
-      ['Пятница', 1, 'Борис', 500],
-      ['Пятница', 3, 'Вика', -100],
-      ['Суббота', 1, 'Гена', 40],
+    expect(storage.exportRows().map((r) => [r.title, r.players, r.place, r.name, r.score])).toEqual([
+      ['Пятница', 3, 1, 'Аня', 500],
+      ['Пятница', 3, 1, 'Борис', 500],
+      ['Пятница', 3, 3, 'Вика', -100],
+      ['Суббота', 1, 1, 'Гена', 40],
     ]);
-    expect(storage.results(meta.id)).toEqual([
-      { place: 1, name: 'Аня', score: 500 },
-      { place: 1, name: 'Борис', score: 500 },
-      { place: 3, name: 'Вика', score: -100 },
+    expect(storage.exportRows([other.id])).toEqual([
+      { gameId: other.id, title: 'Суббота', finishedAt: 9000, players: 1, place: 1, name: 'Гена', score: 40, plusScore: 40 },
+    ]);
+  });
+
+  it('страницы списка, выгрузка выбранных игр и удаление только завершённых', () => {
+    const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    for (let n = 1; n <= 5; n++) {
+      storage.finish({ ...meta, id: id(n), title: `Бой ${n}` }, [{ playerId: 'p1', name: 'Аня', score: n, place: 1 }], [], n * 1000);
+    }
+    storage.saveActive({ ...meta, id: id(9), title: 'Идёт' }, { a: 1 }, 1, 9000);
+    expect(storage.finishedIds()).toEqual([id(5), id(4), id(3), id(2), id(1)]);
+    expect(storage.listFinished(2, 2).map((g) => g.title)).toEqual(['Бой 3', 'Бой 2']);
+    expect(storage.exportRows([id(4), id(2)]).map((r) => r.title)).toEqual(['Бой 2', 'Бой 4']);
+
+    storage.finish(
+      { ...meta, id: id(6), title: 'С журналом' },
+      [{ playerId: 'p1', name: 'Аня', score: 10, place: 1 }],
+      [{ id: 1, playerId: 'p1', delta: 10, reason: 'correct', value: 10, note: null, at: 0, undoes: null, undoneBy: null }],
+      6000,
+    );
+    expect(storage.deleteFinished([id(2), id(6), id(9), id(2)])).toBe(2);
+    expect(storage.finishedIds()).toEqual([id(5), id(4), id(3), id(1)]);
+    expect(storage.exportRows([id(2), id(6)])).toEqual([]);
+    expect(storage.loadActive()).toEqual({ gameId: id(9), state: { a: 1 } });
+  });
+
+  it('счёт без минусов: без штрафов за неверные ответы, отменённый штраф не считается, правки входят', () => {
+    const ev = (id: number, playerId: string, delta: number, reason: ScoreEvent['reason'], undoes: number | null = null) =>
+      ({ id, playerId, delta, reason, value: null, note: null, at: 0, undoes, undoneBy: null }) satisfies ScoreEvent;
+    storage.finish(
+      meta,
+      [
+        { playerId: 'p1', name: 'Аня', score: 70, place: 1 },
+        { playerId: 'p2', name: 'Борис', score: -30, place: 2 },
+      ],
+      [
+        ev(1, 'p1', 30, 'correct'),
+        ev(2, 'p1', -20, 'wrong'),
+        ev(3, 'p1', 50, 'correct'),
+        ev(4, 'p1', 10, 'manual'),
+        ev(5, 'p2', -40, 'wrong'),
+        ev(6, 'p2', 40, 'undo', 5),
+        ev(7, 'p2', -30, 'wrong'),
+      ],
+      5000,
+    );
+    expect(storage.exportRows().map((r) => [r.name, r.score, r.plusScore])).toEqual([
+      ['Аня', 70, 90],
+      ['Борис', -30, 0],
     ]);
   });
 });
 
 describe('CSV', () => {
-  it('UTF-8 с BOM, разделитель «;», кавычки при необходимости', () => {
-    const csv = resultsCsv([
-      { place: 1, name: 'Аня', score: 500 },
-      { place: 2, name: 'Борис; "Бо"', score: -100 },
-    ]);
-    expect(csv.charCodeAt(0)).toBe(0xfeff);
-    expect(csv.slice(1)).toBe('место;имя;счёт\r\n1;Аня;500\r\n2;"Борис; ""Бо""";-100\r\n');
+  const row = (place: number, name: string, score: number, plusScore: number) => ({
+    gameId: meta.id,
+    title: 'Бой 1, финал',
+    finishedAt: new Date(2026, 11, 7, 18, 5).getTime(),
+    players: 2,
+    place,
+    name,
+    score,
+    plusScore,
   });
 
-  it('все игры одним файлом: дата, игра, место, имя, счёт', () => {
-    const at = new Date(2026, 11, 7, 18, 5).getTime();
-    const csv = allResultsCsv([
-      { title: 'Бой 1', finishedAt: at, place: 1, name: 'Аня', score: 50 },
-      { title: 'Бой 1', finishedAt: at, place: 2, name: 'Борис', score: 10 },
-    ]);
-    expect(csv.slice(1)).toBe('дата;игра;место;имя;счёт\r\n2026-12-07 18:05;Бой 1;1;Аня;50\r\n2026-12-07 18:05;Бой 1;2;Борис;10\r\n');
+  it('для Excel: UTF-8 с BOM, разделитель «;», дата ГГГГ-ММ-ДД, кавычки при необходимости', () => {
+    const csv = resultsCsv([row(1, 'Аня', 500, 500), row(2, 'Борис; "Бо"', -100, 200)]);
+    expect(csv.charCodeAt(0)).toBe(0xfeff);
+    expect(csv.slice(1)).toBe(
+      'game_id;дата;игра;игроков;место;игрок;счёт;счёт без минусов\r\n' +
+        `${meta.id};2026-12-07;Бой 1, финал;2;1;Аня;500;500\r\n` +
+        `${meta.id};2026-12-07;Бой 1, финал;2;2;"Борис; ""Бо""";-100;200\r\n`,
+    );
   });
 
   it('имя файла без запрещённых символов', () => {
-    expect(csvFileName('Финал: "весна"/2026', Date.UTC(2026, 10, 28))).toBe('2026-11-28 Финал весна 2026.csv');
+    expect(csvFileName('Финал: "весна"/2026', new Date(2026, 10, 28, 12).getTime())).toBe('2026-11-28 Финал весна 2026.csv');
   });
 });

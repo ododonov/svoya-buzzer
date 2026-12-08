@@ -6,7 +6,15 @@ import { GameEngine, type Clock, type Scheduler } from './engine';
 import { Gateway } from './gateway';
 import { isLoopback, lanAddresses } from './network';
 import { serveStatic, type StaticSource } from './static';
-import { allResultsCsv, attachPersistence, csvFileName, localDateTime, resultsCsv, type Storage } from './storage';
+import { z } from 'zod';
+import {
+  attachPersistence,
+  csvFileName,
+  localDate,
+  resultsCsv,
+  type ExportRow,
+  type Storage,
+} from './storage';
 import { serverNow } from './time';
 import { wifiInterfaces } from './wifi';
 
@@ -37,6 +45,50 @@ const realScheduler: Scheduler = {
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(JSON.stringify(body));
+}
+
+/** Игр на странице списка «Прошлые игры». */
+const GAMES_PAGE_SIZE = 20;
+
+const GameIdsSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(100_000) });
+
+function clampInt(raw: string | null, min: number, max: number, fallback: number): number {
+  const n = raw === null ? NaN : Number(raw);
+  return Number.isInteger(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
+function sendCsv(res: ServerResponse, fileName: string, rows: ExportRow[]): void {
+  res.writeHead(200, {
+    'content-type': 'text/csv; charset=utf-8',
+    'content-disposition': `attachment; filename="results.csv"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+    'cache-control': 'no-store',
+  });
+  res.end(resultsCsv(rows));
+}
+
+/** Тело запроса как JSON (до 4 МБ); при ошибке — null. */
+function readJson(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > 4 * 1024 * 1024) {
+        resolve(null);
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown);
+      } catch {
+        resolve(null);
+      }
+    });
+    req.on('error', () => resolve(null));
+  });
 }
 
 /**
@@ -98,21 +150,48 @@ export function createApp(options: AppOptions = {}): App {
         return;
       }
       if (!storage) {
-        json(res, 200, { games: [] });
+        json(res, 200, { games: [], total: 0, ids: [] });
         return;
       }
-      if (url.pathname === '/api/games') {
-        json(res, 200, { games: storage.listFinished() });
+      if (url.pathname === '/api/games' && req.method === 'GET') {
+        const limit = clampInt(url.searchParams.get('limit'), 1, 100, GAMES_PAGE_SIZE);
+        const offset = clampInt(url.searchParams.get('offset'), 0, Number.MAX_SAFE_INTEGER, 0);
+        const ids = storage.finishedIds();
+        json(res, 200, { games: storage.listFinished(limit, offset), total: ids.length, ids });
         return;
       }
       if (url.pathname === '/api/games/results.csv') {
-        const name = `Своя игра — все результаты ${localDateTime(Date.now()).slice(0, 10)}.csv`;
-        res.writeHead(200, {
-          'content-type': 'text/csv; charset=utf-8',
-          'content-disposition': `attachment; filename="results.csv"; filename*=UTF-8''${encodeURIComponent(name)}`,
-          'cache-control': 'no-store',
+        sendCsv(res, `Своя игра — все результаты ${localDate(Date.now())}.csv`, storage.exportRows());
+        return;
+      }
+      // Выгрузка и удаление выбранных игр: POST с токеном ведущего, чтобы чужая страница,
+      // открытая в браузере ноутбука, не могла сделать это за ведущего.
+      if (url.pathname === '/api/games/export.csv' || url.pathname === '/api/games/delete') {
+        if (req.method !== 'POST') {
+          json(res, 405, { error: 'POST only' });
+          return;
+        }
+        if (req.headers['x-host-token'] !== hostToken) {
+          json(res, 403, { error: 'host token required' });
+          return;
+        }
+        void readJson(req).then((body) => {
+          const parsed = GameIdsSchema.safeParse(body);
+          if (!parsed.success) {
+            json(res, 400, { error: 'expected { ids: string[] }' });
+            return;
+          }
+          const { ids } = parsed.data;
+          if (url.pathname === '/api/games/delete') {
+            json(res, 200, { deleted: storage.deleteFinished(ids) });
+            return;
+          }
+          const only = ids.length === 1 ? storage.game(ids[0]!) : null;
+          const name = only
+            ? csvFileName(only.title, only.finishedAt)
+            : `Своя игра — результаты ${localDate(Date.now())}.csv`;
+          sendCsv(res, name, storage.exportRows(ids));
         });
-        res.end(allResultsCsv(storage.allResults()));
         return;
       }
       const m = /^\/api\/games\/([0-9a-f-]{36})\/results\.csv$/.exec(url.pathname);
@@ -121,13 +200,7 @@ export function createApp(options: AppOptions = {}): App {
         json(res, 404, { error: 'game not found' });
         return;
       }
-      const name = csvFileName(meta.title, meta.finishedAt);
-      res.writeHead(200, {
-        'content-type': 'text/csv; charset=utf-8',
-        'content-disposition': `attachment; filename="results.csv"; filename*=UTF-8''${encodeURIComponent(name)}`,
-        'cache-control': 'no-store',
-      });
-      res.end(resultsCsv(storage.results(m[1]!)));
+      sendCsv(res, csvFileName(meta.title, meta.finishedAt), storage.exportRows([m[1]!]));
       return;
     }
 

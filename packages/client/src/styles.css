@@ -184,7 +184,8 @@ kbd {
 
 /* Настройки */
 .new-game {
-  max-width: 720px;
+  /* По ширине совпадает со списком прошлых игр под ним. */
+  max-width: 960px;
   margin: 0 auto;
   width: 100%;
 }
@@ -757,7 +758,7 @@ fieldset.settings-row legend {
   gap: 16px;
 }
 .past-games {
-  max-width: 720px;
+  max-width: 960px;
   width: 100%;
   margin: 0 auto;
 }
@@ -768,13 +769,37 @@ fieldset.settings-row legend {
   gap: 12px;
   flex-wrap: wrap;
 }
-.past-games .past-games-all {
-  font-weight: 600;
-  padding: 8px 14px;
-  border: 1px solid #bfdbfe;
-  border-radius: 10px;
+.past-games-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.past-games-actions .muted {
+  margin-right: 4px;
+}
+.past-games-error {
+  color: #b91c1c;
+}
+.past-games .past-games-check {
+  width: 28px;
+  padding-right: 0;
+}
+.past-games input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.past-games tr.is-selected td {
   background: #eff6ff;
-  text-decoration: none;
+}
+.past-games-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 14px;
 }
 .past-games table {
   width: 100%;
@@ -792,6 +817,19 @@ fieldset.settings-row legend {
 .past-games td {
   padding: 10px 8px;
   border-bottom: 1px solid #f5f5f4;
+}
+.past-games-results {
+  line-height: 1.5;
+}
+/* Игрок со счётом не разрывается между строками; переносы — только между игроками. */
+.past-games-player {
+  white-space: nowrap;
+}
+.past-games-player.winner {
+  font-weight: 600;
+}
+.past-games-sep {
+  color: #a8a29e;
 }
 .nowrap {
   white-space: nowrap;

@@ -18,18 +18,24 @@ export interface GameSummary {
   /** Имена занявших первое место (при равенстве очков — несколько). */
   winners: string[];
   topScore: number | null;
+  /** Все игроки по местам: счёт и счёт без минусов. */
+  results: { place: number; name: string; score: number; plusScore: number }[];
 }
 
-export interface StoredResult {
+/**
+ * Строка выгрузки итогов: один игрок в одной завершённой игре.
+ * `plusScore` — счёт без минусов: финальный счёт без штрафов за неверные ответы
+ * (отменённые ведущим штрафы не учитываются, ручные правки входят в оба счёта).
+ */
+export interface ExportRow {
+  gameId: string;
+  title: string;
+  finishedAt: number;
+  players: number;
   place: number;
   name: string;
   score: number;
-}
-
-/** Строка общей выгрузки: итог игрока вместе с игрой. */
-export interface StoredGameResult extends StoredResult {
-  title: string;
-  finishedAt: number;
+  plusScore: number;
 }
 
 const SCHEMA = `
@@ -145,14 +151,14 @@ export class Storage {
     });
   }
 
-  /** Список завершённых игр, новые сверху (экран «Игры»). */
-  listFinished(limit = 50): GameSummary[] {
+  /** Страница списка завершённых игр, новые сверху (экран «Прошлые игры»). */
+  listFinished(limit = 20, offset = 0): GameSummary[] {
     const games = this.db
       .prepare(
         `SELECT id, title, created_at AS createdAt, finished_at AS finishedAt FROM games
-         WHERE status = 'finished' ORDER BY finished_at DESC LIMIT ?`,
+         WHERE status = 'finished' ORDER BY finished_at DESC, id LIMIT ? OFFSET ?`,
       )
-      .all(limit) as { id: string; title: string; createdAt: number; finishedAt: number }[];
+      .all(limit, offset) as { id: string; title: string; createdAt: number; finishedAt: number }[];
     const playersStmt = this.db.prepare(
       'SELECT name, final_score AS score, place FROM game_players WHERE game_id = ? ORDER BY place, name',
     );
@@ -164,8 +170,37 @@ export class Storage {
         players: players.length,
         winners: winners.map((p) => p.name),
         topScore: winners[0]?.score ?? null,
+        results: this.exportRows([g.id]).map(({ place, name, score, plusScore }) => ({ place, name, score, plusScore })),
       };
     });
+  }
+
+  /** Id всех завершённых игр в порядке списка — для «Выделить все» и подсчёта страниц. */
+  finishedIds(): string[] {
+    return (
+      this.db.prepare(`SELECT id FROM games WHERE status = 'finished' ORDER BY finished_at DESC, id`).all() as {
+        id: string;
+      }[]
+    ).map((r) => r.id);
+  }
+
+  /** Удалить завершённые игры вместе с итогами и журналом счёта; незавершённые не трогаются. */
+  deleteFinished(gameIds: readonly string[]): number {
+    let deleted = 0;
+    this.tx(() => {
+      const finished = this.db.prepare(`SELECT 1 FROM games WHERE id = ? AND status = 'finished'`);
+      const delEvents = this.db.prepare('DELETE FROM score_events WHERE game_id = ?');
+      const delPlayers = this.db.prepare('DELETE FROM game_players WHERE game_id = ?');
+      const delGame = this.db.prepare('DELETE FROM games WHERE id = ?');
+      for (const id of new Set(gameIds)) {
+        if (!finished.get(id)) continue;
+        delEvents.run(id);
+        delPlayers.run(id);
+        delGame.run(id);
+        deleted++;
+      }
+    });
+    return deleted;
   }
 
   game(id: string): { title: string; finishedAt: number | null } | null {
@@ -175,22 +210,27 @@ export class Storage {
     return row ?? null;
   }
 
-  results(gameId: string): StoredResult[] {
-    return this.db
-      .prepare('SELECT place, name, final_score AS score FROM game_players WHERE game_id = ? ORDER BY place, name')
-      .all(gameId) as unknown as StoredResult[];
-  }
-
-  /** Итоги всех завершённых игр: по времени завершения, внутри игры — по месту. */
-  allResults(): StoredGameResult[] {
+  /**
+   * Итоги для выгрузки: выбранных игр или всех завершённых — по времени завершения,
+   * внутри игры по месту. Счёт без минусов считается по журналу счёта, поэтому
+   * он есть и у игр, сыгранных до появления этой колонки.
+   */
+  exportRows(gameIds?: readonly string[]): ExportRow[] {
     return this.db
       .prepare(
-        `SELECT g.title AS title, g.finished_at AS finishedAt, p.place AS place, p.name AS name, p.final_score AS score
+        `SELECT g.id AS gameId, g.title AS title, g.finished_at AS finishedAt,
+           (SELECT COUNT(*) FROM game_players c WHERE c.game_id = g.id) AS players,
+           p.place AS place, p.name AS name, p.final_score AS score,
+           p.final_score - COALESCE((
+             SELECT SUM(e.delta) FROM score_events e
+             WHERE e.game_id = p.game_id AND e.player_id = p.player_id AND e.reason = 'wrong'
+               AND NOT EXISTS (SELECT 1 FROM score_events u WHERE u.game_id = e.game_id AND u.undoes = e.id)
+           ), 0) AS plusScore
          FROM games g JOIN game_players p ON p.game_id = g.id
-         WHERE g.status = 'finished'
+         WHERE g.status = 'finished' AND (? IS NULL OR g.id IN (SELECT value FROM json_each(?)))
          ORDER BY g.finished_at, g.id, p.place, p.name`,
       )
-      .all() as unknown as StoredGameResult[];
+      .all(...(gameIds ? [1, JSON.stringify(gameIds)] : [null, null])) as unknown as ExportRow[];
   }
 
   close(): void {

@@ -121,7 +121,43 @@ describe('восстановление после перезапуска сер�
     expect(games.games).toHaveLength(1);
     expect(games.games[0]!.winners).toEqual(['Аня']);
     const csv = await (await fetch(`http://${second.base}/api/games/${games.games[0]!.id}/results.csv`)).text();
-    expect(csv.replace(/^﻿/, '')).toBe('место;имя;счёт\r\n1;Аня;700\r\n2;Борис;0\r\n');
+    const lines = csv.replace(/^\ufeff/, '').trimEnd().split('\r\n');
+    expect(lines[0]).toBe('game_id;дата;игра;игроков;место;игрок;счёт;счёт без минусов');
+    expect(lines.slice(1).map((l) => l.split(';'))).toEqual([
+      [games.games[0]!.id, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 'Пятница', '2', '1', 'Аня', '700', '700'],
+      [games.games[0]!.id, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 'Пятница', '2', '2', 'Борис', '0', '0'],
+    ]);
+  });
+
+  it('выбранные игры выгружаются и удаляются только с токеном ведущего', async () => {
+    const { app, storage, base } = await start(join(dir, 'select.db'));
+    const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    for (let n = 1; n <= 3; n++) {
+      storage.finish({ id: id(n), title: `Бой ${n}`, settings: {} }, [{ playerId: 'p', name: 'Аня', score: n, place: 1 }], [], n);
+    }
+    const list = (await (await fetch(`http://${base}/api/games?limit=2&offset=0`)).json()) as {
+      games: { id: string }[];
+      total: number;
+      ids: string[];
+    };
+    expect(list).toMatchObject({ total: 3, ids: [id(3), id(2), id(1)] });
+    expect(list.games.map((g) => g.id)).toEqual([id(3), id(2)]);
+
+    const post = (path: string, ids: string[], token: string | null = app.hostToken) =>
+      fetch(`http://${base}/api/games/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(token ? { 'x-host-token': token } : {}) },
+        body: JSON.stringify({ ids }),
+      });
+    expect((await post('delete', [id(1)], null)).status).toBe(403);
+    expect((await post('delete', [id(1)], 'wrong')).status).toBe(403);
+    expect((await post('delete', ['not-a-uuid'])).status).toBe(400);
+
+    const csv = await (await post('export.csv', [id(1), id(3)])).text();
+    expect(csv.split('\r\n').slice(1, -1).map((l) => l.split(';')[2])).toEqual(['Бой 1', 'Бой 3']);
+
+    expect(await (await post('delete', [id(1), id(3)])).json()).toEqual({ deleted: 2 });
+    expect(storage.finishedIds()).toEqual([id(2)]);
   });
 
   it('историю игр и токен ведущего не отдаёт запросам с других адресов через прокси', async () => {
