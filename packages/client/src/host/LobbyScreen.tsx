@@ -2,6 +2,8 @@ import { CLOCK_SYNC, MAX_PLAYERS, MIN_PLAYERS, valueButtons, type HostPlayer, ty
 import { useEffect, useState } from 'react';
 import { QrPair } from '../board/QrPair';
 import { PlayerDialog } from './PlayerDialogs';
+import { PlayerNameCheck, RatingNamesStatus } from './RatingNames';
+import { checkPlayerName, useRatingNames } from './useRatingNames';
 import { SettingsDialog } from './SettingsForm';
 import { WifiForm } from './WifiForm';
 import { unlockAudio } from './sound';
@@ -33,6 +35,16 @@ export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
 
   const enough = view.players.length >= MIN_PLAYERS;
   const s = view.settings;
+  // Рейтинговая игра: имена сверяются с таблицей рейтинга, чтобы итоги легли на тех же игроков.
+  const ratingNames = useRatingNames(s.rated);
+  const names = ratingNames.status === 'ok' ? ratingNames.names : null;
+  const unmatched = names ? view.players.filter((p) => checkPlayerName(p.name, names).kind !== 'exact') : [];
+  const exactButDiffers = names
+    ? view.players.filter((p) => {
+        const m = checkPlayerName(p.name, names);
+        return m.kind === 'exact' && m.canonical !== p.name;
+      })
+    : [];
 
   return (
     <div className="lobby">
@@ -88,6 +100,7 @@ export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
           {view.title} <span className="muted">· игроки {view.players.length}/{MAX_PLAYERS}</span>
         </h2>
         {view.players.length === 0 && <p className="muted">Ждём подключения…</p>}
+        <RatingNamesStatus state={ratingNames} players={view.players} onReload={ratingNames.reload} />
         <ul className="lobby-list">
           {view.players.map((p) => (
             <li key={p.id}>
@@ -98,6 +111,11 @@ export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
                   {p.connected ? (p.rttMs === null ? '…' : `${Math.round(p.rttMs)} мс`) : 'нет связи'}
                 </span>
               </button>
+              {names && (
+                <div className="lobby-name-check">
+                  <PlayerNameCheck api={api} player={p} names={names} />
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -117,6 +135,16 @@ export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
           className="primary big"
           disabled={!enough}
           onClick={() => {
+            const odd = [...unmatched, ...exactButDiffers];
+            if (
+              odd.length > 0 &&
+              !window.confirm(
+                `Имена не совпадают с рейтингом: ${odd.map((p) => p.name).join(', ')}.\n\n` +
+                  'В рейтинге они появятся как новые игроки. Всё равно начать игру?',
+              )
+            ) {
+              return;
+            }
             unlockAudio();
             api.send({ type: 'startGame' });
           }}
@@ -146,7 +174,14 @@ export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
         />
       )}
       {editing && (
-        <PlayerDialog api={api} player={editing} canKick canAdjust={false} onClose={() => setEditing(null)} />
+        <PlayerDialog
+          api={api}
+          player={editing}
+          canKick
+          canAdjust={false}
+          names={names}
+          onClose={() => setEditing(null)}
+        />
       )}
     </div>
   );

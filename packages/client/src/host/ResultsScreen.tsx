@@ -1,5 +1,7 @@
 import type { HostView } from '@svoya/shared';
+import { useState } from 'react';
 import { csvUrl } from './PastGames';
+import { SheetsExportButtons } from './Sheets';
 import type { HostApi } from './useHost';
 import { useNextTitle } from './useNextTitle';
 
@@ -14,9 +16,13 @@ export function ResultsScreen({ api, view, onNewGame }: { api: HostApi; view: Ho
   const rows = standings(view);
   // Только что завершённая игра уже в истории, но учитываем её и явно — на случай задержки записи.
   const nextTitle = useNextTitle(view.title);
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   return (
     <section className="panel results">
-      <h2>Итоги · {view.title}</h2>
+      <h2>
+        Итоги · {view.title}
+        {view.settings.rated && <span className="rated-badge">рейтинговая</span>}
+      </h2>
       <ol className="results-list">
         {rows.map((p) => (
           <li key={p.id} className={`results-row place-${p.place}`}>
@@ -26,12 +32,17 @@ export function ResultsScreen({ api, view, onNewGame }: { api: HostApi; view: Ho
           </li>
         ))}
       </ol>
-      <div className="modal-actions">
-        {view.gameId && (
+      {view.gameId && (
+        <div className="results-export">
+          <span className="muted">Выгрузить итоги:</span>
+          <SheetsExportButtons ids={[view.gameId]} rated={view.settings.rated} onStatus={setStatus} />
           <a className="button-link" href={csvUrl(view.gameId)} download>
             Скачать CSV
           </a>
-        )}
+        </div>
+      )}
+      {status && <p className={status.ok ? 'sheets-ok' : 'past-games-error'}>{status.text}</p>}
+      <div className="modal-actions">
         <button type="button" onClick={onNewGame}>
           Новая игра…
         </button>

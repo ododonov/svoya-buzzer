@@ -1092,3 +1092,121 @@ a.button-link {
 .lobby-cancel {
   align-self: center;
 }
+
+/* Google Таблицы */
+.sheets-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sheets-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sheets-field > span {
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+}
+.sheets-field small {
+  font-weight: 400;
+  color: #6b6b6b;
+}
+.sheets-email {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sheets-settings details ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+.sheets-ok {
+  color: #15803d;
+}
+.results-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.results-export a.button-link {
+  margin-right: 0;
+}
+.rated-badge {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  vertical-align: middle;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #5b21b6;
+}
+.past-games-exported span {
+  margin-right: 6px;
+  color: #15803d;
+  font-weight: 600;
+  font-size: 13px;
+}
+.settings-rated input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+}
+.sheets-check p {
+  margin: 4px 0;
+}
+
+/* Сверка имён с рейтингом */
+.rating-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.lobby-name-check {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 16px 8px 36px;
+}
+.name-suggestions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.name-chip {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+.host button.name-chip,
+.modal button.name-chip {
+  font-size: 13px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin: 2px 4px 2px 0;
+}
+.name-ok {
+  background: #dcfce7;
+  color: #166534;
+}
+.name-new {
+  background: #e0f2fe;
+  color: #075985;
+}
+.name-missing {
+  background: #fef3c7;
+  color: #92400e;
+}
+.host button.name-suggest,
+.modal button.name-suggest {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+.name-hint {
+  margin: 8px 0 0;
+}

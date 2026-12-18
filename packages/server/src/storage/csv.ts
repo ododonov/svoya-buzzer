@@ -8,7 +8,7 @@ function field(value: string | number): string {
   return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-const HEADER = ['game_id', 'дата', 'игра', 'игроков', 'место', 'игрок', 'счёт', 'счёт без минусов'];
+export const RESULTS_HEADER = ['game_id', 'дата', 'игра', 'игроков', 'место', 'игрок', 'счёт', 'счёт без минусов'];
 
 /**
  * CSV итогов (раздел 9): одна строка — игрок в игре. UTF-8 с BOM и разделитель «;» —
@@ -19,7 +19,7 @@ const HEADER = ['game_id', 'дата', 'игра', 'игроков', 'место
  */
 export function resultsCsv(rows: readonly ExportRow[]): string {
   return table([
-    HEADER,
+    RESULTS_HEADER,
     ...rows.map((r) => [r.gameId, localDate(r.finishedAt), r.title, r.players, r.place, r.name, r.score, r.plusScore]),
   ]);
 }

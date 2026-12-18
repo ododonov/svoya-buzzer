@@ -15,6 +15,7 @@ import {
   type ExportRow,
   type Storage,
 } from './storage';
+import { SheetsError, SheetsExporter, type FetchFn } from './sheets';
 import { serverNow } from './time';
 import { wifiInterfaces } from './wifi';
 
@@ -34,6 +35,8 @@ export interface AppOptions {
   /** Откуда раздавать собранный фронтенд; без него сервер отдаёт только API и WebSocket. */
   staticSource?: StaticSource | null;
   log?: (msg: string) => void;
+  /** Запросы к Google (в тестах — заглушка). */
+  fetch?: FetchFn;
 }
 
 const realClock: Clock = { now: serverNow };
@@ -50,7 +53,15 @@ function json(res: ServerResponse, status: number, body: unknown): void {
 /** Игр на странице списка «Прошлые игры». */
 const GAMES_PAGE_SIZE = 20;
 
-const GameIdsSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(100_000) });
+const GameIds = z.array(z.string().uuid()).min(1).max(100_000);
+const GameIdsSchema = z.object({ ids: GameIds });
+const RatedSchema = z.object({ ids: GameIds, rated: z.boolean() });
+const SheetsExportSchema = z.object({ ids: GameIds, target: z.enum(['tournament', 'rating']) });
+const SheetsConfigSchema = z.object({
+  tournamentUrl: z.string().max(2000).optional(),
+  ratingUrl: z.string().max(2000).optional(),
+  serviceKey: z.string().max(20_000).nullable().optional(),
+});
 
 function clampInt(raw: string | null, min: number, max: number, fallback: number): number {
   const n = raw === null ? NaN : Number(raw);
@@ -109,6 +120,43 @@ export function createApp(options: AppOptions = {}): App {
   const hostToken = randomBytes(24).toString('hex');
   const engine = new GameEngine(clock, scheduler);
   const persistence = storage ? attachPersistence(engine, storage, options.log) : null;
+  const sheets = storage ? new SheetsExporter(storage, options.fetch) : null;
+
+  /**
+   * POST с токеном ведущего и JSON-телом по схеме: чужая страница, открытая в браузере
+   * ноутбука, не может сделать это за ведущего.
+   */
+  const hostPost = <T>(
+    req: IncomingMessage,
+    res: ServerResponse,
+    schema: z.ZodType<T>,
+    handle: (body: T) => void | Promise<void>,
+  ): void => {
+    if (req.method !== 'POST') {
+      json(res, 405, { error: 'POST only' });
+      return;
+    }
+    if (req.headers['x-host-token'] !== hostToken) {
+      json(res, 403, { error: 'host token required' });
+      return;
+    }
+    void readJson(req).then(async (body) => {
+      const parsed = schema.safeParse(body);
+      if (!parsed.success) {
+        json(res, 400, { error: 'bad request body' });
+        return;
+      }
+      try {
+        await handle(parsed.data);
+      } catch (e) {
+        if (e instanceof SheetsError) json(res, e.status, { error: e.message });
+        else {
+          options.log?.(`Ошибка запроса ${req.url}: ${(e as Error).message}`);
+          json(res, 500, { error: (e as Error).message });
+        }
+      }
+    });
+  };
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -143,6 +191,47 @@ export function createApp(options: AppOptions = {}): App {
       return;
     }
 
+    // Выгрузка в Google Таблицы: настройки (ссылки, ключ) и выгрузка по кнопке — только с ноутбука.
+    if (url.pathname.startsWith('/api/sheets')) {
+      if (!fromHostMachine(req)) {
+        json(res, 403, { error: 'only available from localhost' });
+        return;
+      }
+      if (!sheets || !storage) {
+        json(res, 503, { error: 'Хранилище не подключено' });
+        return;
+      }
+      if (url.pathname === '/api/sheets' && req.method === 'GET') {
+        json(res, 200, sheets.config());
+        return;
+      }
+      if (url.pathname === '/api/sheets') {
+        hostPost(req, res, SheetsConfigSchema, (patch) => json(res, 200, sheets.update(patch)));
+        return;
+      }
+      // Проверка структуры таблиц по эталону — из окна настроек, сразу после сохранения ссылок.
+      if (url.pathname === '/api/sheets/check') {
+        hostPost(req, res, z.object({}), async () => json(res, 200, await sheets.check()));
+        return;
+      }
+      // Имена игроков из таблиц — для сверки имён перед рейтинговой игрой.
+      if (url.pathname === '/api/sheets/players' && req.method === 'GET') {
+        sheets.players().then(
+          (names) => json(res, 200, names),
+          (e: Error) => json(res, e instanceof SheetsError ? e.status : 500, { error: e.message }),
+        );
+        return;
+      }
+      if (url.pathname === '/api/sheets/export') {
+        hostPost(req, res, SheetsExportSchema, async ({ ids, target }) => {
+          json(res, 200, await sheets.export(target, ids));
+        });
+        return;
+      }
+      json(res, 404, { error: 'not found' });
+      return;
+    }
+
     // Прошлые игры и CSV (F12) — только для пульта на ноутбуке.
     if (url.pathname.startsWith('/api/games')) {
       if (!fromHostMachine(req)) {
@@ -157,31 +246,20 @@ export function createApp(options: AppOptions = {}): App {
         const limit = clampInt(url.searchParams.get('limit'), 1, 100, GAMES_PAGE_SIZE);
         const offset = clampInt(url.searchParams.get('offset'), 0, Number.MAX_SAFE_INTEGER, 0);
         const ids = storage.finishedIds();
-        json(res, 200, { games: storage.listFinished(limit, offset), total: ids.length, ids });
+        json(res, 200, { games: storage.listFinished(limit, offset, sheets?.currentSheets()), total: ids.length, ids });
+        return;
+      }
+      if (url.pathname === '/api/games/rated') {
+        hostPost(req, res, RatedSchema, ({ ids, rated }) => json(res, 200, { changed: storage.setRated(ids, rated) }));
         return;
       }
       if (url.pathname === '/api/games/results.csv') {
         sendCsv(res, `Своя игра — все результаты ${localDate(Date.now())}.csv`, storage.exportRows());
         return;
       }
-      // Выгрузка и удаление выбранных игр: POST с токеном ведущего, чтобы чужая страница,
-      // открытая в браузере ноутбука, не могла сделать это за ведущего.
+      // Выгрузка и удаление выбранных игр — POST с токеном ведущего.
       if (url.pathname === '/api/games/export.csv' || url.pathname === '/api/games/delete') {
-        if (req.method !== 'POST') {
-          json(res, 405, { error: 'POST only' });
-          return;
-        }
-        if (req.headers['x-host-token'] !== hostToken) {
-          json(res, 403, { error: 'host token required' });
-          return;
-        }
-        void readJson(req).then((body) => {
-          const parsed = GameIdsSchema.safeParse(body);
-          if (!parsed.success) {
-            json(res, 400, { error: 'expected { ids: string[] }' });
-            return;
-          }
-          const { ids } = parsed.data;
+        hostPost(req, res, GameIdsSchema, ({ ids }) => {
           if (url.pathname === '/api/games/delete') {
             json(res, 200, { deleted: storage.deleteFinished(ids) });
             return;

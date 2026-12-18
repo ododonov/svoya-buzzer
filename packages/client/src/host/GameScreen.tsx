@@ -2,6 +2,7 @@ import { CLOCK_SYNC, penaltyFor, valueButtons, type HostView, type Verdict } fro
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Countdown } from './Countdown';
 import { PlayerDialog } from './PlayerDialogs';
+import { useRatingNames } from './useRatingNames';
 import { SettingsDialog } from './SettingsForm';
 import { playBuzz, playCorrect, playTimeout, playWrong } from './sound';
 import { useCountdownSound } from './useCountdownSound';
@@ -95,6 +96,7 @@ export function GameScreen({ api, view }: { api: HostApi; view: HostView }) {
   };
 
   const editing = view.players.find((p) => p.id === editingId) ?? null;
+  const ratingNames = useRatingNames(settings.rated);
   const penalty = question ? penaltyFor(question.value, settings.penaltyMode) : 0;
 
   return (
@@ -277,6 +279,7 @@ export function GameScreen({ api, view }: { api: HostApi; view: HostView }) {
           player={editing}
           canKick={can.between}
           canAdjust={can.between}
+          names={ratingNames.status === 'ok' ? ratingNames.names : null}
           onClose={() => setEditingId(null)}
         />
       )}

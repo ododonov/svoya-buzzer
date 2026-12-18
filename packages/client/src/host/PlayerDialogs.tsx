@@ -1,6 +1,8 @@
 import { PLAYER_NAME_MAX, type HostPlayer } from '@svoya/shared';
 import { useState } from 'react';
+import { NameSuggestions } from './RatingNames';
 import { Modal } from './SettingsForm';
+import type { RatingNames } from './useRatingNames';
 import type { HostApi } from './useHost';
 
 /** Действия с игроком: правка счёта (F10), переименование, удаление (F3). */
@@ -9,12 +11,15 @@ export function PlayerDialog({
   player,
   canKick,
   canAdjust,
+  names = null,
   onClose,
 }: {
   api: HostApi;
   player: HostPlayer;
   canKick: boolean;
   canAdjust: boolean;
+  /** Имена из таблиц рейтинга (рейтинговая игра): подсказки для переименования. */
+  names?: RatingNames | null;
   onClose: () => void;
 }) {
   const [name, setName] = useState(player.name);
@@ -66,7 +71,12 @@ export function PlayerDialog({
       <section className="dialog-section">
         <h3>Имя</h3>
         <div className="adjust">
-          <input value={name} maxLength={PLAYER_NAME_MAX} onChange={(e) => setName(e.target.value)} />
+          <input
+            value={name}
+            maxLength={PLAYER_NAME_MAX}
+            list={names ? 'rating-names' : undefined}
+            onChange={(e) => setName(e.target.value)}
+          />
           <button
             type="button"
             disabled={!name.trim() || name.trim() === player.name}
@@ -78,6 +88,7 @@ export function PlayerDialog({
             Переименовать
           </button>
         </div>
+        {names && <NameSuggestions name={name} names={names} onPick={setName} />}
       </section>
       <div className="modal-actions">
         {canKick && (

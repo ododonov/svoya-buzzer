@@ -4,6 +4,7 @@ import { GameScreen } from '../host/GameScreen';
 import { LobbyScreen } from '../host/LobbyScreen';
 import { NewGameScreen } from '../host/NewGameScreen';
 import { ResultsScreen } from '../host/ResultsScreen';
+import { SheetsDialog } from '../host/Sheets';
 import { unlockAudio } from '../host/sound';
 import { useHost } from '../host/useHost';
 import { useRtt } from '../net/useConnection';
@@ -14,6 +15,7 @@ export function HostPage() {
   const rtt = useRtt(api.conn);
   const { view } = api;
   const [newGameForm, setNewGameForm] = useState(false);
+  const [sheetsOpen, setSheetsOpen] = useState(false);
 
   // Браузер разрешает звук только после жеста: открываем его при первом клике или клавише.
   useEffect(() => {
@@ -53,6 +55,16 @@ export function HostPage() {
         >
           Табло для проектора ↗
         </button>
+        {!api.authError && (
+          <button
+            type="button"
+            className="link"
+            title="Ссылки на таблицы турнира и рейтинга, ключ сервисного аккаунта"
+            onClick={() => setSheetsOpen(true)}
+          >
+            Google Таблицы
+          </button>
+        )}
         <ConnectionBadge status={api.status} rtt={rtt} />
       </header>
       {view?.recovered && (
@@ -62,6 +74,7 @@ export function HostPage() {
         </div>
       )}
       {body}
+      {sheetsOpen && <SheetsDialog onClose={() => setSheetsOpen(false)} />}
       {api.toast && (
         <div className="toast" role="status" key={api.toast.id}>
           {api.toast.text}

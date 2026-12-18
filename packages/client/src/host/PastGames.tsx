@@ -1,4 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { hostPost } from './api';
+import { SheetsExportButtons } from './Sheets';
 
 interface GameSummary {
   id: string;
@@ -9,6 +11,9 @@ interface GameSummary {
   topScore: number | null;
   /** Все игроки по местам: счёт и счёт без минусов. */
   results: { place: number; name: string; score: number; plusScore: number }[];
+  rated: boolean;
+  /** Выгружена ли в таблицы по текущим ссылкам. */
+  exported: { tournament: boolean; rating: boolean };
 }
 
 interface GamesPage {
@@ -24,22 +29,7 @@ export const PAGE_SIZE = 20;
 
 export const csvUrl = (gameId: string) => `/api/games/${gameId}/results.csv`;
 
-/** Токен ведущего: без него сервер не выгружает выбранные игры и не удаляет их. */
-async function hostToken(): Promise<string> {
-  const r = await fetch('/api/host-token');
-  if (!r.ok) throw new Error('Нет доступа к токену ведущего');
-  return ((await r.json()) as { token: string }).token;
-}
-
-async function postGames(path: 'export.csv' | 'delete', ids: string[]): Promise<Response> {
-  const r = await fetch(`/api/games/${path}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-host-token': await hostToken() },
-    body: JSON.stringify({ ids }),
-  });
-  if (!r.ok) throw new Error(`Сервер ответил ${r.status}`);
-  return r;
-}
+const postGames = (path: 'export.csv' | 'delete', ids: string[]) => hostPost(`/api/games/${path}`, { ids });
 
 /** Имя файла из Content-Disposition (filename*=UTF-8''…). */
 function fileNameOf(r: Response): string {
@@ -65,6 +55,9 @@ export function PastGames() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sheetsStatus, setSheetsStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  /** Рейтинговые среди всех выделенных (в том числе на других страницах), по данным сервера. */
+  const [ratedSelected, setRatedSelected] = useState(false);
   const pageCheckbox = useRef<HTMLInputElement>(null);
 
   const load = useCallback((p: number) => {
@@ -85,6 +78,14 @@ export function PastGames() {
   }, []);
 
   useEffect(() => load(page), [load, page]);
+
+  // На странице видны не все выделенные игры: есть ли среди них рейтинговые, известно только по видимым,
+  // поэтому для кнопки «В общий рейтинг» считаем видимые, а невидимые — допускаем (сервер пропустит лишние).
+  useEffect(() => {
+    if (!data) return;
+    const visible = new Map(data.games.map((g) => [g.id, g.rated]));
+    setRatedSelected([...selected].some((id) => visible.get(id) ?? true));
+  }, [data, selected]);
 
   const onPage = data?.games ?? [];
   const pageSelected = onPage.filter((g) => selected.has(g.id)).length;
@@ -137,6 +138,12 @@ export function PastGames() {
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     });
 
+  const setRated = (id: string, rated: boolean) =>
+    run(async () => {
+      await hostPost('/api/games/rated', { ids: [id], rated });
+      load(page);
+    });
+
   const remove = () => {
     const titles = data.games.filter((g) => selected.has(g.id)).map((g) => `«${g.title}»`);
     const list = count <= 5 && titles.length === count ? `\n\n${titles.join('\n')}` : '';
@@ -162,6 +169,12 @@ export function PastGames() {
             >
               {allSelected ? 'Снять выделение' : `Выделить все (${data.total})`}
             </button>
+            <SheetsExportButtons
+              ids={[...selected]}
+              rated={ratedSelected}
+              onStatus={setSheetsStatus}
+              onDone={() => load(page)}
+            />
             <button type="button" className="primary" disabled={count === 0 || busy} onClick={() => void download()}>
               Скачать в CSV
             </button>
@@ -172,6 +185,7 @@ export function PastGames() {
         )}
       </div>
       {error && <p className="past-games-error">{error}</p>}
+      {sheetsStatus && <p className={sheetsStatus.ok ? 'sheets-ok' : 'past-games-error'}>{sheetsStatus.text}</p>}
       {data.total === 0 ? (
         <p className="muted">Завершённых игр пока нет</p>
       ) : (
@@ -192,6 +206,10 @@ export function PastGames() {
                 <th>Дата</th>
                 <th>Игра</th>
                 <th>Результаты</th>
+                <th title="Рейтинговая игра: только такие выгружаются в общую таблицу">Рейт.</th>
+                <th title="Выгружена в таблицу турнира (Т) и в общую таблицу рейтинга (Р) по текущим ссылкам">
+                  Выгружена
+                </th>
                 <th />
               </tr>
             </thead>
@@ -226,6 +244,20 @@ export function PastGames() {
                             </span>
                           </Fragment>
                         ))}
+                  </td>
+                  <td className="past-games-check">
+                    <input
+                      type="checkbox"
+                      aria-label={`«${g.title}» — рейтинговая`}
+                      title="Рейтинговая игра"
+                      checked={g.rated}
+                      disabled={busy}
+                      onChange={(e) => void setRated(g.id, e.target.checked)}
+                    />
+                  </td>
+                  <td className="nowrap past-games-exported">
+                    {g.exported.tournament && <span title="Выгружена в таблицу турнира">Т✓</span>}
+                    {g.exported.rating && <span title="Выгружена в общую таблицу рейтинга">Р✓</span>}
                   </td>
                   <td>
                     <a href={csvUrl(g.id)} download>

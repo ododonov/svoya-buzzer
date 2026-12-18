@@ -60,6 +60,7 @@ describe('настройки', () => {
       buzzTimeoutMs: 7000,
       answerTimeoutMs: 7000,
       collectWindowMs: 120,
+      rated: false,
     });
     expect(GameSettingsSchema.parse({})).toEqual(DEFAULT_SETTINGS);
   });

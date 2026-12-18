@@ -25,6 +25,8 @@ const fields = {
   answerTimeoutMs: z.number().int().min(0).max(300_000),
   /** Окно сбора нажатий после первого полученного, мс (5.3). */
   collectWindowMs: z.number().int().min(20).max(1_000),
+  /** Рейтинговая игра: только такие выгружаются в общую таблицу со сквозным рейтингом. */
+  rated: z.boolean(),
 };
 
 export const DEFAULT_SETTINGS = {
@@ -34,6 +36,7 @@ export const DEFAULT_SETTINGS = {
   buzzTimeoutMs: 7_000,
   answerTimeoutMs: 7_000,
   collectWindowMs: 120,
+  rated: false,
 } as const satisfies { [K in keyof typeof fields]: z.infer<(typeof fields)[K]> };
 
 /** Настройки игры (F1, F13). */
@@ -44,6 +47,7 @@ export const GameSettingsSchema = z.object({
   buzzTimeoutMs: fields.buzzTimeoutMs.default(DEFAULT_SETTINGS.buzzTimeoutMs),
   answerTimeoutMs: fields.answerTimeoutMs.default(DEFAULT_SETTINGS.answerTimeoutMs),
   collectWindowMs: fields.collectWindowMs.default(DEFAULT_SETTINGS.collectWindowMs),
+  rated: fields.rated.default(DEFAULT_SETTINGS.rated),
 });
 
 export type GameSettings = z.output<typeof GameSettingsSchema>;

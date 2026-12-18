@@ -20,7 +20,17 @@ export interface GameSummary {
   topScore: number | null;
   /** Все игроки по местам: счёт и счёт без минусов. */
   results: { place: number; name: string; score: number; plusScore: number }[];
+  /** Рейтинговая игра (настройка `rated`). */
+  rated: boolean;
+  /** Куда игра уже выгружалась: в таблицы, ссылки на которые указаны сейчас. */
+  exported: { tournament: boolean; rating: boolean };
 }
+
+/** Таблица Google, в которую выгружаются итоги. */
+export type SheetTarget = 'tournament' | 'rating';
+
+/** Куда указывают ссылки сейчас: id таблиц Google по назначению. */
+export type CurrentSheets = Partial<Record<SheetTarget, string>>;
 
 /**
  * Строка выгрузки итогов: один игрок в одной завершённой игре.
@@ -71,6 +81,17 @@ CREATE TABLE IF NOT EXISTS snapshots (
   state TEXT NOT NULL,
   version INTEGER NOT NULL,
   saved_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS config (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sheet_exports (
+  game_id TEXT NOT NULL REFERENCES games(id),
+  target TEXT NOT NULL,
+  spreadsheet_id TEXT NOT NULL,
+  exported_at INTEGER NOT NULL,
+  PRIMARY KEY (game_id, target, spreadsheet_id)
 );
 `;
 
@@ -152,27 +173,78 @@ export class Storage {
   }
 
   /** Страница списка завершённых игр, новые сверху (экран «Прошлые игры»). */
-  listFinished(limit = 20, offset = 0): GameSummary[] {
+  listFinished(limit = 20, offset = 0, sheets: CurrentSheets = {}): GameSummary[] {
     const games = this.db
       .prepare(
-        `SELECT id, title, created_at AS createdAt, finished_at AS finishedAt FROM games
+        `SELECT id, title, created_at AS createdAt, finished_at AS finishedAt,
+           COALESCE(json_extract(settings, '$.rated'), 0) AS rated FROM games
          WHERE status = 'finished' ORDER BY finished_at DESC, id LIMIT ? OFFSET ?`,
       )
-      .all(limit, offset) as { id: string; title: string; createdAt: number; finishedAt: number }[];
+      .all(limit, offset) as { id: string; title: string; createdAt: number; finishedAt: number; rated: number }[];
     const playersStmt = this.db.prepare(
       'SELECT name, final_score AS score, place FROM game_players WHERE game_id = ? ORDER BY place, name',
     );
+    const exportedStmt = this.db.prepare(
+      'SELECT 1 FROM sheet_exports WHERE game_id = ? AND target = ? AND spreadsheet_id = ?',
+    );
+    const exported = (id: string, target: SheetTarget) =>
+      sheets[target] !== undefined && exportedStmt.get(id, target, sheets[target]!) !== undefined;
     return games.map((g) => {
       const players = playersStmt.all(g.id) as { name: string; score: number; place: number }[];
       const winners = players.filter((p) => p.place === 1);
       return {
         ...g,
+        rated: g.rated === 1,
         players: players.length,
         winners: winners.map((p) => p.name),
         topScore: winners[0]?.score ?? null,
         results: this.exportRows([g.id]).map(({ place, name, score, plusScore }) => ({ place, name, score, plusScore })),
+        exported: { tournament: exported(g.id, 'tournament'), rating: exported(g.id, 'rating') },
       };
     });
+  }
+
+  /** Отметить завершённые игры рейтинговыми или нет (если ведущий забыл отметить при старте). */
+  setRated(gameIds: readonly string[], rated: boolean): number {
+    let changed = 0;
+    this.tx(() => {
+      const upd = this.db.prepare(
+        `UPDATE games SET settings = json_set(settings, '$.rated', json(?)) WHERE id = ? AND status = 'finished'`,
+      );
+      for (const id of new Set(gameIds)) changed += Number(upd.run(rated ? 'true' : 'false', id).changes);
+    });
+    return changed;
+  }
+
+  /** Какие из игр рейтинговые (в порядке запроса). */
+  ratedIds(gameIds: readonly string[]): string[] {
+    const stmt = this.db.prepare(`SELECT COALESCE(json_extract(settings, '$.rated'), 0) AS rated FROM games WHERE id = ?`);
+    return gameIds.filter((id) => (stmt.get(id) as { rated: number } | undefined)?.rated === 1);
+  }
+
+  /** Запомнить, что игры выгружены в таблицу Google. */
+  markExported(gameIds: readonly string[], target: SheetTarget, spreadsheetId: string, now = Date.now()): void {
+    this.tx(() => {
+      const ins = this.db.prepare(
+        `INSERT OR REPLACE INTO sheet_exports (game_id, target, spreadsheet_id, exported_at) VALUES (?, ?, ?, ?)`,
+      );
+      for (const id of new Set(gameIds)) ins.run(id, target, spreadsheetId, now);
+    });
+  }
+
+  /** Значение настройки программы (ссылки на таблицы, ключ сервисного аккаунта). */
+  getConfig(key: string): string | null {
+    const row = this.db.prepare('SELECT value FROM config WHERE key = ?').get(key) as { value: string } | undefined;
+    return row?.value ?? null;
+  }
+
+  /** Записать настройку; null — удалить. */
+  setConfig(key: string, value: string | null): void {
+    if (value === null) this.db.prepare('DELETE FROM config WHERE key = ?').run(key);
+    else
+      this.db
+        .prepare('INSERT INTO config (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+        .run(key, value);
   }
 
   /** Id всех завершённых игр в порядке списка — для «Выделить все» и подсчёта страниц. */
@@ -190,11 +262,13 @@ export class Storage {
     this.tx(() => {
       const finished = this.db.prepare(`SELECT 1 FROM games WHERE id = ? AND status = 'finished'`);
       const delEvents = this.db.prepare('DELETE FROM score_events WHERE game_id = ?');
+      const delExports = this.db.prepare('DELETE FROM sheet_exports WHERE game_id = ?');
       const delPlayers = this.db.prepare('DELETE FROM game_players WHERE game_id = ?');
       const delGame = this.db.prepare('DELETE FROM games WHERE id = ?');
       for (const id of new Set(gameIds)) {
         if (!finished.get(id)) continue;
         delEvents.run(id);
+        delExports.run(id);
         delPlayers.run(id);
         delGame.run(id);
         deleted++;

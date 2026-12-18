@@ -58,6 +58,8 @@ describe('Storage', () => {
           { place: 1, name: 'Борис', score: 500, plusScore: 500 },
           { place: 3, name: 'Вика', score: -100, plusScore: -100 },
         ],
+        rated: false,
+        exported: { tournament: false, rating: false },
       },
     ]);
     const other = { ...meta, id: '99999999-2222-3333-4444-555555555555', title: 'Суббота' };

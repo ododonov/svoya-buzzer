@@ -22,6 +22,14 @@ export function SettingsFields({
 
   return (
     <div className="settings">
+      <label className="settings-row settings-rated">
+        <span>
+          Рейтинговая игра
+          <small>только рейтинговые игры выгружаются в общую таблицу рейтинга</small>
+        </span>
+        <input type="checkbox" checked={settings.rated} onChange={(e) => set('rated', e.target.checked)} />
+      </label>
+
       <label className="settings-row">
         <span>
           Время ожидания нажатия, с
