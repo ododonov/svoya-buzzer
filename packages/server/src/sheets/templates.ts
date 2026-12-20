@@ -1,11 +1,9 @@
-import type { SheetTarget } from '../storage';
 import { RESULTS_HEADER } from '../storage/csv';
 
 /**
- * Эталонные таблицы, в которые программа соглашается писать. Структура взята с шаблонов
- * «Своя игра — игровой день (шаблон)» и «Своя игра — рейтинг игроков»: формулы этих таблиц
- * читают лист данных по колонкам A:H, поэтому запись в таблицу другого устройства
- * могла бы молча испортить расчёты — такая выгрузка отклоняется.
+ * Эталонная таблица, в которую программа соглашается писать: «Своя игра — рейтинг игроков».
+ * Формулы таблицы читают лист «Импорт» по колонкам A:H, поэтому запись в таблицу другого
+ * устройства могла бы молча испортить расчёты — такая выгрузка отклоняется.
  */
 export interface SheetTemplate {
   /** Как назвать таблицу ведущему. */
@@ -16,38 +14,20 @@ export interface SheetTemplate {
   sheets: readonly string[];
   /** Заголовок листа данных: ровно эти колонки, начиная с A1. */
   header: readonly string[];
-  /**
-   * Где в таблице список игроков: лист, колонка и её заголовок в первой строке.
-   * В рейтинге — все игроки, когда-либо игравшие; в таблице дня — регистрация на сегодня.
-   */
+  /** Где в таблице список всех игроков рейтинга: лист, колонка и её заголовок в первой строке. */
   players: { sheet: string; column: string; title: string };
 }
 
-export const TEMPLATES: Record<SheetTarget, SheetTemplate> = {
-  tournament: {
-    name: 'таблица игрового дня',
-    dataSheet: 'Экспорт приложения',
-    sheets: [
-      'День',
-      'Регистрация',
-      'Жеребьёвка',
-      'Ручной ввод',
-      'Экспорт приложения',
-      'Итоги дня',
-      'Для рейтинга',
-      'Справочник',
-    ],
-    header: RESULTS_HEADER,
-    players: { sheet: 'Регистрация', column: 'A', title: 'Игрок' },
-  },
-  rating: {
-    name: 'таблица рейтинга',
-    dataSheet: 'Импорт',
-    sheets: ['Рейтинг Эло', 'История', 'Импорт', 'Настройки', 'Бои'],
-    header: RESULTS_HEADER,
-    players: { sheet: 'Бои', column: 'K', title: 'Игроки' },
-  },
+export const RATING_TEMPLATE: SheetTemplate = {
+  name: 'таблица рейтинга',
+  dataSheet: 'Импорт',
+  sheets: ['Рейтинг Эло', 'История', 'Импорт', 'Настройки', 'Бои'],
+  header: RESULTS_HEADER,
+  players: { sheet: 'Бои', column: 'K', title: 'Игроки' },
 };
+
+/** Прежняя таблица игрового дня: её листы узнаём, чтобы подсказать, что ссылка не та. */
+const OLD_DAY_SHEETS = ['Регистрация', 'Жеребьёвка', 'Экспорт приложения'];
 
 const norm = (s: string) => s.trim();
 
@@ -55,14 +35,13 @@ const norm = (s: string) => s.trim();
  * Проверка структуры таблицы по эталону. Возвращает текст причины отказа или null,
  * если таблица типовая.
  */
-export function checkStructure(target: SheetTarget, sheetTitles: readonly string[], header: readonly string[] | null) {
-  const t = TEMPLATES[target];
+export function checkStructure(sheetTitles: readonly string[], header: readonly string[] | null): string | null {
+  const t = RATING_TEMPLATE;
   const titles = new Set(sheetTitles.map(norm));
   const missing = t.sheets.filter((s) => !titles.has(s));
   if (missing.length > 0) {
-    const other = TEMPLATES[target === 'tournament' ? 'rating' : 'tournament'];
-    if (other.sheets.every((s) => titles.has(s))) {
-      return `По ссылке открывается ${other.name}, а нужна ${t.name} — проверьте, не перепутаны ли ссылки.`;
+    if (OLD_DAY_SHEETS.every((s) => titles.has(s))) {
+      return `По ссылке открывается таблица игрового дня, а нужна ${t.name}: таблица дня больше не используется.`;
     }
     const list = missing.map((s) => `«${s}»`).join(', ');
     return `Таблица не совпадает с эталоном («${t.name}»): нет ${missing.length > 1 ? 'листов' : 'листа'} ${list}.`;

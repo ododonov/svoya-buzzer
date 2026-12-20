@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { PlayerResult, ScoreEvent } from '../engine';
+import { localDate } from './csv';
 
 export interface GameMeta {
   id: string;
@@ -22,15 +23,18 @@ export interface GameSummary {
   results: { place: number; name: string; score: number; plusScore: number }[];
   /** Рейтинговая игра (настройка `rated`). */
   rated: boolean;
-  /** Куда игра уже выгружалась: в таблицы, ссылки на которые указаны сейчас. */
-  exported: { tournament: boolean; rating: boolean };
+  /** Выгружена ли игра в таблицу рейтинга, ссылка на которую указана сейчас. */
+  exported: boolean;
 }
 
-/** Таблица Google, в которую выгружаются итоги. */
-export type SheetTarget = 'tournament' | 'rating';
+/** Игровой день в списке прошлых игр: дата (ГГГГ-ММ-ДД, местное время) и его игры. */
+export interface GameDay {
+  date: string;
+  ids: string[];
+}
 
-/** Куда указывают ссылки сейчас: id таблиц Google по назначению. */
-export type CurrentSheets = Partial<Record<SheetTarget, string>>;
+/** Выгрузки в таблицу рейтинга помечаются этим назначением (прежде была ещё таблица турнира). */
+const RATING_TARGET = 'rating';
 
 /**
  * Строка выгрузки итогов: один игрок в одной завершённой игре.
@@ -173,7 +177,7 @@ export class Storage {
   }
 
   /** Страница списка завершённых игр, новые сверху (экран «Прошлые игры»). */
-  listFinished(limit = 20, offset = 0, sheets: CurrentSheets = {}): GameSummary[] {
+  listFinished(limit = 20, offset = 0, ratingSheetId: string | null = null): GameSummary[] {
     const games = this.db
       .prepare(
         `SELECT id, title, created_at AS createdAt, finished_at AS finishedAt,
@@ -187,8 +191,8 @@ export class Storage {
     const exportedStmt = this.db.prepare(
       'SELECT 1 FROM sheet_exports WHERE game_id = ? AND target = ? AND spreadsheet_id = ?',
     );
-    const exported = (id: string, target: SheetTarget) =>
-      sheets[target] !== undefined && exportedStmt.get(id, target, sheets[target]!) !== undefined;
+    const exported = (id: string) =>
+      ratingSheetId !== null && exportedStmt.get(id, RATING_TARGET, ratingSheetId) !== undefined;
     return games.map((g) => {
       const players = playersStmt.all(g.id) as { name: string; score: number; place: number }[];
       const winners = players.filter((p) => p.place === 1);
@@ -199,7 +203,7 @@ export class Storage {
         winners: winners.map((p) => p.name),
         topScore: winners[0]?.score ?? null,
         results: this.exportRows([g.id]).map(({ place, name, score, plusScore }) => ({ place, name, score, plusScore })),
-        exported: { tournament: exported(g.id, 'tournament'), rating: exported(g.id, 'rating') },
+        exported: exported(g.id),
       };
     });
   }
@@ -222,13 +226,13 @@ export class Storage {
     return gameIds.filter((id) => (stmt.get(id) as { rated: number } | undefined)?.rated === 1);
   }
 
-  /** Запомнить, что игры выгружены в таблицу Google. */
-  markExported(gameIds: readonly string[], target: SheetTarget, spreadsheetId: string, now = Date.now()): void {
+  /** Запомнить, что игры выгружены в таблицу рейтинга. */
+  markExported(gameIds: readonly string[], spreadsheetId: string, now = Date.now()): void {
     this.tx(() => {
       const ins = this.db.prepare(
         `INSERT OR REPLACE INTO sheet_exports (game_id, target, spreadsheet_id, exported_at) VALUES (?, ?, ?, ?)`,
       );
-      for (const id of new Set(gameIds)) ins.run(id, target, spreadsheetId, now);
+      for (const id of new Set(gameIds)) ins.run(id, RATING_TARGET, spreadsheetId, now);
     });
   }
 
@@ -254,6 +258,30 @@ export class Storage {
         id: string;
       }[]
     ).map((r) => r.id);
+  }
+
+  /** Завершённые игры по дням (по местной дате завершения), новые дни и игры сверху. */
+  finishedDays(): GameDay[] {
+    const rows = this.db
+      .prepare(`SELECT id, finished_at AS finishedAt FROM games WHERE status = 'finished' ORDER BY finished_at DESC, id`)
+      .all() as { id: string; finishedAt: number }[];
+    const days: GameDay[] = [];
+    for (const r of rows) {
+      const date = localDate(r.finishedAt);
+      if (days.at(-1)?.date === date) days.at(-1)!.ids.push(r.id);
+      else days.push({ date, ids: [r.id] });
+    }
+    return days;
+  }
+
+  /** Имена всех, кто играл в завершённых играх этого дня (ГГГГ-ММ-ДД), без повторов. */
+  dayPlayerNames(date: string): string[] {
+    const ids = this.finishedDays().find((d) => d.date === date)?.ids ?? [];
+    if (ids.length === 0) return [];
+    const rows = this.db
+      .prepare('SELECT DISTINCT name FROM game_players WHERE game_id IN (SELECT value FROM json_each(?)) ORDER BY name')
+      .all(JSON.stringify(ids)) as { name: string }[];
+    return rows.map((r) => r.name);
   }
 
   /** Удалить завершённые игры вместе с итогами и журналом счёта; незавершённые не трогаются. */

@@ -19,16 +19,13 @@ export async function hostPost(path: string, body: unknown): Promise<Response> {
   return r;
 }
 
-export type SheetTarget = 'tournament' | 'rating';
-
 export interface SheetsConfig {
-  tournamentUrl: string;
   ratingUrl: string;
   serviceEmail: string | null;
 }
 
-/** Проверка структуры таблиц по сохранённым ссылкам. */
-export type SheetsCheck = Partial<Record<SheetTarget, { ok: boolean; message: string }>>;
+/** Проверка таблицы рейтинга по сохранённой ссылке; null — ссылка не задана. */
+export type SheetsCheck = { ok: boolean; message: string } | null;
 
 export interface SheetsExportResult {
   games: number;
@@ -37,19 +34,24 @@ export interface SheetsExportResult {
   sheet: string;
 }
 
-/** Выгрузить игры в таблицу турнира или в общую таблицу рейтинга. */
-export async function exportToSheet(target: SheetTarget, ids: string[]): Promise<SheetsExportResult> {
-  const r = await hostPost('/api/sheets/export', { target, ids });
+/** Выгрузить игры в таблицу рейтинга (нерейтинговые сервер пропускает). */
+export async function exportToRating(ids: string[]): Promise<SheetsExportResult> {
+  const r = await hostPost('/api/sheets/export', { ids });
   return (await r.json()) as SheetsExportResult;
 }
 
-export const SHEET_NAMES: Record<SheetTarget, string> = {
-  tournament: 'таблицу турнира',
-  rating: 'общую таблицу рейтинга',
-};
-
-/** «Выгружено в таблицу турнира: 2 игры, 12 строк (лист «Бои»)». */
-export function exportSummary(target: SheetTarget, r: SheetsExportResult): string {
+/** «Выгружено в таблицу рейтинга: игр 2, строк 12 (лист «Импорт»)». */
+export function exportSummary(r: SheetsExportResult): string {
   const skipped = r.skipped > 0 ? `; нерейтинговых пропущено: ${r.skipped}` : '';
-  return `Выгружено в ${SHEET_NAMES[target]}: игр ${r.games}, строк ${r.rows} (лист «${r.sheet}»)${skipped}`;
+  return `Выгружено в таблицу рейтинга: игр ${r.games}, строк ${r.rows} (лист «${r.sheet}»)${skipped}`;
+}
+
+/** Скачать ответ сервера файлом с именем `name`. */
+export function saveBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

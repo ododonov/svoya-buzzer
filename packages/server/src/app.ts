@@ -56,9 +56,15 @@ const GAMES_PAGE_SIZE = 20;
 const GameIds = z.array(z.string().uuid()).min(1).max(100_000);
 const GameIdsSchema = z.object({ ids: GameIds });
 const RatedSchema = z.object({ ids: GameIds, rated: z.boolean() });
-const SheetsExportSchema = z.object({ ids: GameIds, target: z.enum(['tournament', 'rating']) });
+const SheetsExportSchema = z.object({ ids: GameIds });
+const DateSchema = z.string().regex(/^\d{4}-\d\d-\d\d$/);
+const PaymentSchema = z.object({
+  date: DateSchema,
+  enabled: z.boolean().optional(),
+  /** Общая сумма сбора за день в рублях; null — не задана. */
+  amount: z.number().int().min(0).max(10_000_000).nullable().optional(),
+});
 const SheetsConfigSchema = z.object({
-  tournamentUrl: z.string().max(2000).optional(),
   ratingUrl: z.string().max(2000).optional(),
   serviceKey: z.string().max(20_000).nullable().optional(),
 });
@@ -158,6 +164,14 @@ export function createApp(options: AppOptions = {}): App {
     });
   };
 
+  /** Сбор за день: включён ли модуль и сумма дня (если не задана — последняя введённая). */
+  const payment = (date: string) => {
+    const own = storage?.getConfig(`payment.amount.${date}`);
+    const last = storage?.getConfig('payment.lastAmount');
+    const raw = own ?? last ?? null;
+    return { enabled: storage?.getConfig('payment.enabled') === '1', amount: raw === null ? null : Number(raw) };
+  };
+
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
 
@@ -209,7 +223,12 @@ export function createApp(options: AppOptions = {}): App {
         hostPost(req, res, SheetsConfigSchema, (patch) => json(res, 200, sheets.update(patch)));
         return;
       }
-      // Проверка структуры таблиц по эталону — из окна настроек, сразу после сохранения ссылок.
+      // Файл настроек для другого ведущего: ключ сервисного аккаунта и ссылка на рейтинг.
+      if (url.pathname === '/api/sheets/settings-file') {
+        hostPost(req, res, z.object({}), () => json(res, 200, sheets.settingsFile()));
+        return;
+      }
+      // Проверка структуры таблицы по эталону — из окна настроек, сразу после сохранения ссылки.
       if (url.pathname === '/api/sheets/check') {
         hostPost(req, res, z.object({}), async () => json(res, 200, await sheets.check()));
         return;
@@ -223,8 +242,42 @@ export function createApp(options: AppOptions = {}): App {
         return;
       }
       if (url.pathname === '/api/sheets/export') {
-        hostPost(req, res, SheetsExportSchema, async ({ ids, target }) => {
-          json(res, 200, await sheets.export(target, ids));
+        hostPost(req, res, SheetsExportSchema, async ({ ids }) => {
+          json(res, 200, await sheets.export(ids));
+        });
+        return;
+      }
+      json(res, 404, { error: 'not found' });
+      return;
+    }
+
+    // Игровой день: кто уже играл в этот день и сбор за день (отключаемый модуль оплаты).
+    if (url.pathname.startsWith('/api/day')) {
+      if (!fromHostMachine(req)) {
+        json(res, 403, { error: 'only available from localhost' });
+        return;
+      }
+      if (!storage) {
+        json(res, 503, { error: 'Хранилище не подключено' });
+        return;
+      }
+      if (url.pathname === '/api/day' && req.method === 'GET') {
+        const date = url.searchParams.get('date') ?? '';
+        if (!DateSchema.safeParse(date).success) {
+          json(res, 400, { error: 'date=ГГГГ-ММ-ДД' });
+          return;
+        }
+        json(res, 200, { date, players: storage.dayPlayerNames(date), payment: payment(date) });
+        return;
+      }
+      if (url.pathname === '/api/day/payment') {
+        hostPost(req, res, PaymentSchema, ({ date, enabled, amount }) => {
+          if (enabled !== undefined) storage.setConfig('payment.enabled', enabled ? '1' : null);
+          if (amount !== undefined) {
+            storage.setConfig(`payment.amount.${date}`, amount === null ? null : String(amount));
+            if (amount !== null) storage.setConfig('payment.lastAmount', String(amount));
+          }
+          json(res, 200, payment(date));
         });
         return;
       }
@@ -246,7 +299,12 @@ export function createApp(options: AppOptions = {}): App {
         const limit = clampInt(url.searchParams.get('limit'), 1, 100, GAMES_PAGE_SIZE);
         const offset = clampInt(url.searchParams.get('offset'), 0, Number.MAX_SAFE_INTEGER, 0);
         const ids = storage.finishedIds();
-        json(res, 200, { games: storage.listFinished(limit, offset, sheets?.currentSheets()), total: ids.length, ids });
+        json(res, 200, {
+          games: storage.listFinished(limit, offset, sheets?.ratingSheetId() ?? null),
+          total: ids.length,
+          ids,
+          days: storage.finishedDays(),
+        });
         return;
       }
       if (url.pathname === '/api/games/rated') {
@@ -265,9 +323,12 @@ export function createApp(options: AppOptions = {}): App {
             return;
           }
           const only = ids.length === 1 ? storage.game(ids[0]!) : null;
+          const days = new Set(ids.map((id) => storage.game(id)?.finishedAt).filter((t) => t != null).map((t) => localDate(t!)));
           const name = only
             ? csvFileName(only.title, only.finishedAt)
-            : `Своя игра — результаты ${localDate(Date.now())}.csv`;
+            : days.size === 1
+              ? `Своя игра — игровой день ${[...days][0]}.csv`
+              : `Своя игра — результаты ${localDate(Date.now())}.csv`;
           sendCsv(res, name, storage.exportRows(ids));
         });
         return;

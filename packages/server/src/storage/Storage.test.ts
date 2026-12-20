@@ -59,7 +59,7 @@ describe('Storage', () => {
           { place: 3, name: 'Вика', score: -100, plusScore: -100 },
         ],
         rated: false,
-        exported: { tournament: false, rating: false },
+        exported: false,
       },
     ]);
     const other = { ...meta, id: '99999999-2222-3333-4444-555555555555', title: 'Суббота' };
@@ -95,6 +95,28 @@ describe('Storage', () => {
     expect(storage.finishedIds()).toEqual([id(5), id(4), id(3), id(1)]);
     expect(storage.exportRows([id(2), id(6)])).toEqual([]);
     expect(storage.loadActive()).toEqual({ gameId: id(9), state: { a: 1 } });
+  });
+
+  it('игры группируются по дням, участники дня — без повторов', () => {
+    const day = (d: number, h: number) => new Date(2026, 11, d, h).getTime();
+    const ids = ['a', 'b', 'c'].map((c) => `${c.repeat(8)}-1111-4111-8111-111111111111`);
+    storage.finish({ id: ids[0]!, title: 'Бой 1', settings: {} }, [{ playerId: 'p1', name: 'Аня', score: 1, place: 1 }], [], day(19, 20));
+    storage.finish(
+      { id: ids[1]!, title: 'Бой 1', settings: {} },
+      [
+        { playerId: 'p1', name: 'Аня', score: 1, place: 1 },
+        { playerId: 'p2', name: 'Борис', score: 0, place: 2 },
+      ],
+      [],
+      day(20, 18),
+    );
+    storage.finish({ id: ids[2]!, title: 'Бой 2', settings: {} }, [{ playerId: 'p3', name: 'Аня', score: 5, place: 1 }], [], day(20, 21));
+    expect(storage.finishedDays()).toEqual([
+      { date: '2026-12-20', ids: [ids[2], ids[1]] },
+      { date: '2026-12-19', ids: [ids[0]] },
+    ]);
+    expect(storage.dayPlayerNames('2026-12-20')).toEqual(['Аня', 'Борис']);
+    expect(storage.dayPlayerNames('2026-12-18')).toEqual([]);
   });
 
   it('счёт без минусов: без штрафов за неверные ответы, отменённый штраф не считается, правки входят', () => {

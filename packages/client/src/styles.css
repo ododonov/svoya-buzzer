@@ -1193,10 +1193,6 @@ a.button-link {
   background: #dcfce7;
   color: #166534;
 }
-.name-new {
-  background: #e0f2fe;
-  color: #075985;
-}
 .name-missing {
   background: #fef3c7;
   color: #92400e;
@@ -1209,4 +1205,46 @@ a.button-link {
 }
 .name-hint {
   margin: 8px 0 0;
+}
+
+/* Сбор за день (отключаемый модуль оплаты): одна строка над экраном пульта. */
+.day-payment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  padding: 10px 16px;
+}
+.day-payment-amount {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.day-payment-amount input {
+  width: 8em;
+  text-align: right;
+}
+.day-payment b {
+  font-size: 1.15em;
+}
+.day-payment-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Прошлые игры: заголовок игрового дня. */
+.past-games tr.past-games-day td {
+  background: #f5f5f4;
+  border-top: 2px solid #d6d3d1;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.past-games-day-title {
+  font-weight: 700;
+}
+.past-games-day .link {
+  margin-left: 16px;
 }

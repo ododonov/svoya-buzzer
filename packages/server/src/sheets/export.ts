@@ -1,20 +1,30 @@
-import { localDate, type CurrentSheets, type SheetTarget, type Storage } from '../storage';
+import { localDate, type Storage } from '../storage';
 import { parseServiceKey, parseSheetUrl, SheetsClient, SheetsError, type FetchFn, type SheetRef } from './google';
-import { checkStructure, TEMPLATES } from './templates';
+import { checkStructure, RATING_TEMPLATE } from './templates';
 
-const CONFIG_KEY = 'sheets.serviceKey';
-const URL_KEYS: Record<SheetTarget, string> = { tournament: 'sheets.tournamentUrl', rating: 'sheets.ratingUrl' };
+const KEY_CONFIG = 'sheets.serviceKey';
+const URL_CONFIG = 'sheets.ratingUrl';
+
+/** Метка файла настроек: так он отличается от ключа Google и любого другого JSON. */
+export const SETTINGS_FILE_TYPE = 'svoya-buzzer-settings';
+
+/** Файл настроек, который администратор передаёт ведущему: ссылка на рейтинг и ключ. */
+export interface SettingsFile {
+  type: typeof SETTINGS_FILE_TYPE;
+  version: 1;
+  ratingUrl: string;
+  /** JSON-ключ сервисного аккаунта как есть. */
+  serviceKey: unknown;
+}
 
 /** Настройки выгрузки, как их видит пульт (без самого ключа). */
 export interface SheetsConfigView {
-  tournamentUrl: string;
   ratingUrl: string;
   /** E-mail сервисного аккаунта из загруженного ключа; null — ключ не загружен. */
   serviceEmail: string | null;
 }
 
 export interface SheetsConfigPatch {
-  tournamentUrl?: string;
   ratingUrl?: string;
   /** Текст JSON-ключа; null — удалить ключ. */
   serviceKey?: string | null;
@@ -25,35 +35,28 @@ export interface ExportResult {
   games: number;
   /** Сколько строк (игроков) записано. */
   rows: number;
-  /** Пропущено нерейтинговых игр (только для общей таблицы). */
+  /** Пропущено нерейтинговых игр. */
   skipped: number;
   /** Название листа, куда записаны строки. */
   sheet: string;
 }
 
-/** Имена игроков из таблиц: каноническое написание для переименования перед рейтинговой игрой. */
+/** Имена игроков рейтинга (имя и фамилия, как в таблице) — для сверки имён перед рейтинговой игрой. */
 export interface PlayerNames {
-  /** Игроки рейтинга (имя и фамилия, как в таблице). */
   rating: string[];
-  /** Зарегистрированные сегодня в таблице турнира, которых ещё нет в рейтинге (новички). */
-  registered: string[];
-  /** Почему не удалось прочитать регистрацию (таблица турнира не задана или не подходит). */
-  warning: string | null;
 }
 
-/** Итог проверки одной таблицы: ok или причина, почему писать в неё нельзя. */
+/** Итог проверки таблицы: ok или причина, почему писать в неё нельзя. */
 export interface CheckResult {
   ok: boolean;
   message: string;
 }
 
 /**
- * Выгрузка итогов в Google Таблицы по кнопке ведущего: в таблицу текущего турнира
- * (любые игры) и в общую таблицу рейтинга (только рейтинговые). Строки игры
- * в листе узнаются по game_id в первой колонке: повторная выгрузка заменяет их,
- * а не дублирует. Рейтинг в общей таблице считают формулы самого ведущего.
- * Писать можно только в таблицы эталонной структуры (templates.ts): перед каждой
- * выгрузкой структура проверяется заново.
+ * Выгрузка итогов рейтинговых игр в общую таблицу рейтинга Google по кнопке ведущего.
+ * Строки игры в листе узнаются по game_id в первой колонке: повторная выгрузка заменяет их,
+ * а не дублирует. Рейтинг Эло считают формулы самой таблицы. Писать можно только в таблицу
+ * эталонной структуры (templates.ts): перед каждой выгрузкой структура проверяется заново.
  */
 export class SheetsExporter {
   private client: SheetsClient | null = null;
@@ -66,117 +69,85 @@ export class SheetsExporter {
 
   config(): SheetsConfigView {
     return {
-      tournamentUrl: this.storage.getConfig(URL_KEYS.tournament) ?? '',
-      ratingUrl: this.storage.getConfig(URL_KEYS.rating) ?? '',
+      ratingUrl: this.storage.getConfig(URL_CONFIG) ?? '',
       serviceEmail: this.key()?.client_email ?? null,
     };
   }
 
-  /** Id таблиц по текущим ссылкам — чтобы показать, куда игры уже выгружены. */
-  currentSheets(): CurrentSheets {
-    const out: CurrentSheets = {};
-    for (const t of ['tournament', 'rating'] as const) {
-      const ref = parseSheetUrl(this.storage.getConfig(URL_KEYS[t]) ?? '');
-      if (ref) out[t] = ref.spreadsheetId;
-    }
-    return out;
+  /** Id таблицы рейтинга по текущей ссылке — чтобы показать, какие игры в неё уже выгружены. */
+  ratingSheetId(): string | null {
+    return parseSheetUrl(this.storage.getConfig(URL_CONFIG) ?? '')?.spreadsheetId ?? null;
   }
 
   /** Сохранить настройки; при ошибке в ссылке или ключе ничего не меняется. */
   update(patch: SheetsConfigPatch): SheetsConfigView {
-    for (const t of ['tournament', 'rating'] as const) {
-      const url = patch[`${t}Url`]?.trim();
-      if (url && !parseSheetUrl(url)) {
-        throw new SheetsError(
-          `Ссылка на ${t === 'tournament' ? 'таблицу турнира' : 'общую таблицу'} не похожа на ссылку Google Таблицы.`,
-          400,
-        );
-      }
-    }
+    const url = patch.ratingUrl?.trim();
+    if (url && !parseSheetUrl(url)) throw new SheetsError('Ссылка на таблицу рейтинга не похожа на ссылку Google Таблицы.', 400);
     if (typeof patch.serviceKey === 'string' && !parseServiceKey(patch.serviceKey)) {
       throw new SheetsError('Это не JSON-ключ сервисного аккаунта Google (нет client_email или private_key).', 400);
     }
-    for (const t of ['tournament', 'rating'] as const) {
-      const url = patch[`${t}Url`];
-      if (url !== undefined) this.storage.setConfig(URL_KEYS[t], url.trim() || null);
-    }
+    if (patch.ratingUrl !== undefined) this.storage.setConfig(URL_CONFIG, url || null);
     if (patch.serviceKey !== undefined) {
-      this.storage.setConfig(CONFIG_KEY, patch.serviceKey);
+      this.storage.setConfig(KEY_CONFIG, patch.serviceKey);
       this.client = null;
     }
     return this.config();
   }
 
-  /** Выгрузить игры в таблицу. Выгрузки идут по одной, чтобы не перемешать строки. */
-  export(target: SheetTarget, gameIds: readonly string[]): Promise<ExportResult> {
-    const run = this.queue.then(() => this.doExport(target, gameIds));
-    this.queue = run.catch(() => {});
-    return run;
-  }
-
-  /** Проверить структуру таблиц по сохранённым ссылкам (для окна настроек). */
-  check(): Promise<Partial<Record<SheetTarget, CheckResult>>> {
-    const run = this.queue.then(async () => {
-      const out: Partial<Record<SheetTarget, CheckResult>> = {};
-      for (const target of ['tournament', 'rating'] as const) {
-        if (!this.storage.getConfig(URL_KEYS[target])) continue;
-        try {
-          const { client, ref } = this.prepare(target);
-          await this.validated(client, ref, target);
-          out[target] = { ok: true, message: `Таблица подходит: ${TEMPLATES[target].name}, лист «${TEMPLATES[target].dataSheet}».` };
-        } catch (e) {
-          if (!(e instanceof SheetsError)) throw e;
-          out[target] = { ok: false, message: e.message };
-        }
-      }
-      return out;
-    });
-    this.queue = run.catch(() => {});
-    return run;
-  }
-
-  /**
-   * Имена игроков из таблиц: из рейтинга обязательно (иначе ошибка), регистрация дня —
-   * если таблица турнира задана и подходит. Обе таблицы проверяются по эталону.
-   */
-  players(): Promise<PlayerNames> {
-    const run = this.queue.then(async () => {
-      const rating = await this.readPlayers('rating');
-      let registered: string[] = [];
-      let warning: string | null = null;
-      if (this.storage.getConfig(URL_KEYS.tournament)) {
-        try {
-          const known = new Set(rating);
-          registered = (await this.readPlayers('tournament')).filter((n) => !known.has(n));
-        } catch (e) {
-          if (!(e instanceof SheetsError)) throw e;
-          warning = `Регистрация из таблицы турнира не прочитана: ${e.message}`;
-        }
-      }
-      return { rating, registered, warning };
-    });
-    this.queue = run.catch(() => {});
-    return run;
-  }
-
-  private async readPlayers(target: SheetTarget): Promise<string[]> {
-    const { client, ref } = this.prepare(target);
-    await this.validated(client, ref, target);
-    const { sheet, column, title } = TEMPLATES[target].players;
-    const [head, ...names] = await client.columnValues(ref.spreadsheetId, sheet, `${column}1:${column}`);
-    if (head !== title) {
-      throw new SheetsError(
-        `На листе «${sheet}» в ${column}1 нет заголовка «${title}» — список игроков не найден.`,
-        409,
-      );
+  /** Файл настроек для другого ведущего: ссылка на рейтинг и ключ. Без ключа и ссылки отдавать нечего. */
+  settingsFile(): SettingsFile {
+    const text = this.storage.getConfig(KEY_CONFIG);
+    const ratingUrl = this.storage.getConfig(URL_CONFIG) ?? '';
+    if (!text || !ratingUrl) {
+      throw new SheetsError('Сначала укажите ссылку на таблицу рейтинга и загрузите ключ сервисного аккаунта.', 400);
     }
-    return [...new Set(names.map((n) => n.replace(/\s+/g, ' ')))].sort((a, b) => a.localeCompare(b, 'ru'));
+    return { type: SETTINGS_FILE_TYPE, version: 1, ratingUrl, serviceKey: JSON.parse(text) as unknown };
   }
 
-  private prepare(target: SheetTarget): { client: SheetsClient; ref: SheetRef } {
-    const name = target === 'tournament' ? 'таблицу турнира' : 'общую таблицу';
-    const ref = parseSheetUrl(this.storage.getConfig(URL_KEYS[target]) ?? '');
-    if (!ref) throw new SheetsError(`Не указана ссылка на ${name} — откройте «Google Таблицы» на пульте.`, 400);
+  /** Выгрузить игры в таблицу рейтинга. Выгрузки идут по одной, чтобы не перемешать строки. */
+  export(gameIds: readonly string[]): Promise<ExportResult> {
+    return this.enqueue(() => this.doExport(gameIds));
+  }
+
+  /** Проверить структуру таблицы по сохранённой ссылке (для окна настроек). */
+  check(): Promise<CheckResult | null> {
+    return this.enqueue(async () => {
+      if (!this.storage.getConfig(URL_CONFIG)) return null;
+      try {
+        const { client, ref } = this.prepare();
+        await this.validated(client, ref);
+        return { ok: true, message: `Таблица подходит: ${RATING_TEMPLATE.name}, лист «${RATING_TEMPLATE.dataSheet}».` };
+      } catch (e) {
+        if (!(e instanceof SheetsError)) throw e;
+        return { ok: false, message: e.message };
+      }
+    });
+  }
+
+  /** Имена игроков из таблицы рейтинга; таблица проверяется по эталону. */
+  players(): Promise<PlayerNames> {
+    return this.enqueue(async () => {
+      const { client, ref } = this.prepare();
+      await this.validated(client, ref);
+      const { sheet, column, title } = RATING_TEMPLATE.players;
+      const [head, ...names] = await client.columnValues(ref.spreadsheetId, sheet, `${column}1:${column}`);
+      if (head !== title) {
+        throw new SheetsError(`На листе «${sheet}» в ${column}1 нет заголовка «${title}» — список игроков не найден.`, 409);
+      }
+      const rating = [...new Set(names.map((n) => n.replace(/\s+/g, ' ').trim()).filter(Boolean))];
+      return { rating: rating.sort((a, b) => a.localeCompare(b, 'ru')) };
+    });
+  }
+
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn);
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  private prepare(): { client: SheetsClient; ref: SheetRef } {
+    const ref = parseSheetUrl(this.storage.getConfig(URL_CONFIG) ?? '');
+    if (!ref) throw new SheetsError('Не указана ссылка на таблицу рейтинга — откройте «Google Таблицы» на пульте.', 400);
     const key = this.key();
     if (!key) throw new SheetsError('Не загружен ключ сервисного аккаунта — откройте «Google Таблицы» на пульте.', 400);
     this.client ??= new SheetsClient(key, this.fetchFn);
@@ -184,13 +155,11 @@ export class SheetsExporter {
   }
 
   /** Лист данных, если таблица совпадает с эталоном; иначе — отказ с причиной. */
-  private async validated(client: SheetsClient, ref: SheetRef, target: SheetTarget) {
-    const t = TEMPLATES[target];
+  private async validated(client: SheetsClient, ref: SheetRef) {
     const sheets = await client.sheets(ref.spreadsheetId);
-    const data = sheets.find((s) => s.title.trim() === t.dataSheet);
+    const data = sheets.find((s) => s.title.trim() === RATING_TEMPLATE.dataSheet);
     const header = data ? await client.headerRow(ref.spreadsheetId, data.title) : null;
     const problem = checkStructure(
-      target,
       sheets.map((s) => s.title),
       header,
     );
@@ -199,24 +168,24 @@ export class SheetsExporter {
   }
 
   private key() {
-    const text = this.storage.getConfig(CONFIG_KEY);
+    const text = this.storage.getConfig(KEY_CONFIG);
     return text ? parseServiceKey(text) : null;
   }
 
-  private async doExport(target: SheetTarget, gameIds: readonly string[]): Promise<ExportResult> {
-    const ids = target === 'rating' ? this.storage.ratedIds(gameIds) : [...gameIds];
+  private async doExport(gameIds: readonly string[]): Promise<ExportResult> {
+    const ids = this.storage.ratedIds(gameIds);
     const skipped = gameIds.length - ids.length;
     if (ids.length === 0) {
       throw new SheetsError(
         gameIds.length === 1
-          ? 'Игра не отмечена как рейтинговая — в общую таблицу выгружаются только рейтинговые.'
-          : 'Среди выбранных нет рейтинговых игр — в общую таблицу выгружаются только они.',
+          ? 'Игра не отмечена как рейтинговая — в таблицу рейтинга выгружаются только рейтинговые.'
+          : 'Среди выбранных нет рейтинговых игр — в таблицу рейтинга выгружаются только они.',
         400,
       );
     }
-    const { client, ref } = this.prepare(target);
+    const { client, ref } = this.prepare();
     const rows = this.storage.exportRows(ids);
-    const { sheetId, title } = await this.validated(client, ref, target);
+    const { sheetId, title } = await this.validated(client, ref);
     const column = await client.firstColumn(ref.spreadsheetId, title);
     const replace = new Set(ids);
     // Строка 1 — заголовок, её не трогаем, даже если в ней вдруг окажется game_id.
@@ -229,7 +198,7 @@ export class SheetsExporter {
         rows.map((r) => [r.gameId, localDate(r.finishedAt), r.title, r.players, r.place, r.name, r.score, r.plusScore]),
       );
     }
-    this.storage.markExported(ids, target, ref.spreadsheetId);
+    this.storage.markExported(ids, ref.spreadsheetId);
     return { games: ids.length, rows: rows.length, skipped, sheet: title };
   }
 }

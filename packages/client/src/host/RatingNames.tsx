@@ -1,10 +1,10 @@
 import type { HostPlayer } from '@svoya/shared';
-import { checkPlayerName, knownNames, type RatingNames, type RatingNamesState } from './useRatingNames';
+import { checkPlayerName, type RatingNames, type RatingNamesState } from './useRatingNames';
 import type { HostApi } from './useHost';
 
 /**
  * Сверка имён в лобби рейтинговой игры: строка состояния (список прочитан, сколько игроков
- * найдено в рейтинге) и кнопка повторного чтения таблиц.
+ * найдено в рейтинге) и кнопка повторного чтения таблицы.
  */
 export function RatingNamesStatus({
   state,
@@ -18,7 +18,7 @@ export function RatingNamesStatus({
   if (state.status === 'off') return null;
   let text: string;
   let cls = 'rating-status muted small';
-  if (state.status === 'loading') text = 'Читаем имена игроков из таблиц…';
+  if (state.status === 'loading') text = 'Читаем имена игроков из таблицы рейтинга…';
   else if (state.status === 'error') {
     text = `Имена из рейтинга не прочитаны: ${state.error}`;
     cls = 'rating-status small past-games-error';
@@ -35,7 +35,6 @@ export function RatingNamesStatus({
   return (
     <div className={cls}>
       <span>{text}</span>
-      {state.status === 'ok' && state.names.warning && <span className="muted"> {state.names.warning}</span>}
       {state.status !== 'loading' && (
         <button type="button" className="link" onClick={onReload}>
           Обновить список
@@ -45,7 +44,7 @@ export function RatingNamesStatus({
   );
 }
 
-/** Метка у игрока: «в рейтинге», «новичок дня», подсказки для переименования или «нет в таблицах». */
+/** Метка у игрока: «в рейтинге», подсказки для переименования или «нет в рейтинге». */
 export function PlayerNameCheck({ api, player, names }: { api: HostApi; player: HostPlayer; names: RatingNames }) {
   const m = checkPlayerName(player.name, names);
   const rename = (name: string) => api.send({ type: 'renamePlayer', playerId: player.id, name });
@@ -57,11 +56,7 @@ export function PlayerNameCheck({ api, player, names }: { api: HostApi; player: 
         </button>
       );
     }
-    return m.newcomer ? (
-      <span className="name-chip name-new" title="Зарегистрирован сегодня, в рейтинге появится после выгрузки">
-        новичок
-      </span>
-    ) : (
+    return (
       <span className="name-chip name-ok" title="Имя совпадает с рейтингом">
         ✓ в рейтинге
       </span>
@@ -79,7 +74,7 @@ export function PlayerNameCheck({ api, player, names }: { api: HostApi; player: 
     );
   }
   return (
-    <span className="name-chip name-missing" title="Такого имени нет в таблицах: в рейтинге появится новый игрок">
+    <span className="name-chip name-missing" title="Такого имени нет в рейтинге: после выгрузки в нём появится новый игрок">
       нет в рейтинге
     </span>
   );
@@ -99,18 +94,18 @@ export function NameSuggestions({
   return (
     <>
       <datalist id="rating-names">
-        {knownNames(names).map((n) => (
+        {names.rating.map((n) => (
           <option key={n} value={n} />
         ))}
       </datalist>
       <p className="small name-hint">
         {m.kind === 'exact' && m.canonical === name.trim() ? (
-          <span className="sheets-ok">{m.newcomer ? 'Новичок дня из регистрации' : '✓ Имя есть в рейтинге'}</span>
+          <span className="sheets-ok">✓ Имя есть в рейтинге</span>
         ) : m.kind === 'none' ? (
-          <span className="muted">Нет в таблицах — начните вводить фамилию, появится список</span>
+          <span className="muted">Нет в рейтинге — начните вводить фамилию, появится список</span>
         ) : (
           <>
-            <span className="muted">Как в таблицах: </span>
+            <span className="muted">Как в рейтинге: </span>
             {(m.kind === 'exact' ? [m.canonical] : m.candidates).map((c) => (
               <button key={c} type="button" className="name-chip name-suggest" onClick={() => onPick(c)}>
                 {c}

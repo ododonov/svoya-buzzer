@@ -1,72 +1,113 @@
-import { useEffect, useState } from 'react';
-import { exportSummary, exportToSheet, hostPost, type SheetsCheck, type SheetsConfig, type SheetTarget } from './api';
-import { Modal } from './SettingsForm';
+import { useEffect, useState } from "react";
+import {
+  exportSummary,
+  exportToRating,
+  hostPost,
+  saveBlob,
+  type SheetsCheck,
+  type SheetsConfig,
+} from "./api";
+import { Modal } from "./SettingsForm";
 
-const CHECK_LABELS: Record<SheetTarget, string> = {
-  tournament: 'Таблица турнира',
-  rating: 'Общая таблица рейтинга',
-};
+/** Метка файла настроек (как на сервере). */
+const SETTINGS_FILE_TYPE = "svoya-buzzer-settings";
+
+/** Что нашлось в выбранном файле: ключ Google или файл настроек (ключ и ссылка на рейтинг). */
+type Picked = { key: string; email: string; ratingUrl?: string };
+
+/** Разобрать файл: файл настроек программы или JSON-ключ сервисного аккаунта из Google Cloud. */
+function parsePicked(text: string): Picked | null {
+  try {
+    const json = JSON.parse(text) as Record<string, unknown>;
+    const settings = json.type === SETTINGS_FILE_TYPE;
+    const key = (settings ? json.serviceKey : json) as {
+      client_email?: unknown;
+      private_key?: unknown;
+    } | null;
+    if (
+      typeof key?.client_email !== "string" ||
+      typeof key.private_key !== "string"
+    )
+      return null;
+    return {
+      key: JSON.stringify(key),
+      email: key.client_email,
+      ...(settings &&
+        typeof json.ratingUrl === "string" && { ratingUrl: json.ratingUrl }),
+    };
+  } catch {
+    return null;
+  }
+}
 
 /**
- * Настройки выгрузки в Google Таблицы: ссылки на таблицу текущего турнира и общую
- * таблицу рейтинга, JSON-ключ сервисного аккаунта, от имени которого пишет программа.
+ * Настройки выгрузки в Google Таблицы: ссылка на общую таблицу рейтинга и JSON-ключ сервисного
+ * аккаунта, от имени которого пишет программа. Администратор сохраняет их в файл настроек,
+ * ведущий загружает этот файл — и ему не нужны ни Google Cloud, ни доступ к таблице.
  */
 export function SheetsDialog({ onClose }: { onClose: () => void }) {
   const [config, setConfig] = useState<SheetsConfig | null>(null);
-  const [tournamentUrl, setTournamentUrl] = useState('');
-  const [ratingUrl, setRatingUrl] = useState('');
+  const [ratingUrl, setRatingUrl] = useState("");
   /** Новый ключ из файла: undefined — не менять, null — удалить. */
-  const [key, setKey] = useState<{ text: string; email: string } | null | undefined>(undefined);
+  const [key, setKey] = useState<Picked | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** Результат проверки таблиц после сохранения; пока он с ошибками, окно не закрывается. */
-  const [check, setCheck] = useState<SheetsCheck | null>(null);
+  /** Результат проверки таблицы после сохранения; пока он с ошибкой, окно не закрывается. */
+  const [check, setCheck] = useState<SheetsCheck>(null);
 
   useEffect(() => {
-    fetch('/api/sheets')
+    fetch("/api/sheets")
       .then(async (r) => {
         if (!r.ok) throw new Error(`Сервер ответил ${r.status}`);
         const c = (await r.json()) as SheetsConfig;
         setConfig(c);
-        setTournamentUrl(c.tournamentUrl);
         setRatingUrl(c.ratingUrl);
       })
       .catch((e: Error) => setError(e.message));
   }, []);
 
-  const pickKey = async (file: File | undefined) => {
+  const pickFile = async (file: File | undefined) => {
     if (!file) return;
     setError(null);
-    const text = await file.text();
-    try {
-      const parsed = JSON.parse(text) as { client_email?: unknown; private_key?: unknown };
-      if (typeof parsed.client_email !== 'string' || typeof parsed.private_key !== 'string') throw new Error();
-      setKey({ text, email: parsed.client_email });
-    } catch {
-      setError('В файле нет ключа сервисного аккаунта: нужен JSON-ключ, скачанный в Google Cloud.');
+    setNote(null);
+    const picked = parsePicked(await file.text());
+    if (!picked) {
+      setError(
+        "В файле нет ключа: нужен файл настроек программы или JSON-ключ, скачанный в Google Cloud.",
+      );
+      return;
+    }
+    setKey(picked);
+    if (picked.ratingUrl !== undefined) {
+      setRatingUrl(picked.ratingUrl);
+      setNote(
+        "Файл настроек прочитан: ключ и ссылка на таблицу рейтинга подставлены. Нажмите «Сохранить».",
+      );
     }
   };
 
-  // Сохранение, затем проверка таблиц по эталону: если что-то не так, окно остаётся открытым с причиной.
+  // Сохранение, затем проверка таблицы по эталону: если что-то не так, окно остаётся открытым с причиной.
   const save = async () => {
     setBusy(true);
     setError(null);
     setCheck(null);
     try {
-      const r = await hostPost('/api/sheets', {
-        tournamentUrl,
+      const r = await hostPost("/api/sheets", {
         ratingUrl,
-        ...(key !== undefined && { serviceKey: key?.text ?? null }),
+        ...(key !== undefined && { serviceKey: key?.key ?? null }),
       });
       const saved = (await r.json()) as SheetsConfig;
       setConfig(saved);
       setKey(undefined);
-      if (!saved.serviceEmail || (!saved.tournamentUrl && !saved.ratingUrl)) {
+      if (!saved.serviceEmail || !saved.ratingUrl) {
         onClose();
         return;
       }
-      const result = (await (await hostPost('/api/sheets/check', {})).json()) as SheetsCheck;
-      if (Object.values(result).every((c) => c.ok)) onClose();
+      const result = (await (
+        await hostPost("/api/sheets/check", {})
+      ).json()) as SheetsCheck;
+      if (!result || result.ok) onClose();
       else setCheck(result);
     } catch (e) {
       setError((e as Error).message);
@@ -75,7 +116,28 @@ export function SheetsDialog({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const saveSettingsFile = async () => {
+    setError(null);
+    try {
+      const r = await hostPost("/api/sheets/settings-file", {});
+      saveBlob(
+        new Blob([JSON.stringify(await r.json(), null, 2)], {
+          type: "application/json",
+        }),
+        "Своя игра — настройки.json",
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
   const email = key === undefined ? config?.serviceEmail : key?.email;
+  // Файл настроек выдаётся по сохранённым настройкам — несохранённые правки в него не попадут.
+  const canSaveFile =
+    !!config?.serviceEmail &&
+    !!config.ratingUrl &&
+    key === undefined &&
+    ratingUrl === config.ratingUrl;
 
   return (
     <Modal title="Google Таблицы" onClose={onClose}>
@@ -83,21 +145,29 @@ export function SheetsDialog({ onClose }: { onClose: () => void }) {
         <p className="muted">Загружаем настройки…</p>
       ) : (
         <div className="settings sheets-settings">
-          <label className="sheets-field">
+          <div className="sheets-field">
             <span>
-              Таблица текущего турнира
-              <small>сюда выгружаются любые игры; ссылку меняйте к каждому турниру</small>
+              Файл настроек
+              <small>
+                получите его у администратора рейтинга — в нём ключ и ссылка на
+                таблицу
+              </small>
             </span>
             <input
-              value={tournamentUrl}
-              placeholder="https://docs.google.com/spreadsheets/d/…"
-              onChange={(e) => setTournamentUrl(e.target.value)}
+              type="file"
+              accept=".json,application/json"
+              onChange={(e) => void pickFile(e.target.files?.[0])}
             />
-          </label>
+            {note && <p className="small sheets-ok">{note}</p>}
+          </div>
+
           <label className="sheets-field">
             <span>
-              Общая таблица рейтинга
-              <small>только рейтинговые игры; рейтинг считают формулы в самой таблице</small>
+              Таблица рейтинга
+              <small>
+                сюда выгружаются рейтинговые игры; рейтинг Эло считают формулы в
+                самой таблице
+              </small>
             </span>
             <input
               value={ratingUrl}
@@ -105,64 +175,103 @@ export function SheetsDialog({ onClose }: { onClose: () => void }) {
               onChange={(e) => setRatingUrl(e.target.value)}
             />
           </label>
-          <p className="small muted">
-            Программа пишет только в таблицы эталонного образца: в таблице дня — на лист «Экспорт приложения», в
-            таблице рейтинга — на лист «Импорт». Структура проверяется при сохранении и перед каждой выгрузкой;
-            если она другая, запись отменяется. Повторная выгрузка игры заменяет её строки.
-          </p>
 
           <div className="sheets-field">
             <span>
               Сервисный аккаунт
-              <small>JSON-ключ из Google Cloud, от имени которого программа пишет в таблицы</small>
+              <small>от его имени программа пишет в таблицу</small>
             </span>
             {email ? (
               <p className="sheets-email">
-                Откройте обе таблицы для <b>{email}</b> с правом редактора.{' '}
-                <button type="button" className="link" onClick={() => void navigator.clipboard?.writeText(email)}>
+                <b>{email}</b>{" "}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => void navigator.clipboard?.writeText(email)}
+                >
                   Скопировать
                 </button>
-                <button type="button" className="link danger" onClick={() => setKey(null)}>
+                <button
+                  type="button"
+                  className="link danger"
+                  onClick={() => setKey(null)}
+                >
                   Удалить ключ
                 </button>
               </p>
             ) : (
-              <p className="small muted">Ключ не загружен.</p>
+              <p className="small muted">
+                Ключ не загружен. Без него можно играть — выгрузки в рейтинг не
+                будет.
+              </p>
             )}
-            <input type="file" accept=".json,application/json" onChange={(e) => void pickKey(e.target.files?.[0])} />
           </div>
 
           <details className="small">
-            <summary>Как получить ключ</summary>
+            <summary>Для администратора: ключ и файл настроек</summary>
             <ol>
-              <li>Откройте console.cloud.google.com, создайте проект (или выберите свой).</li>
-              <li>В «APIs &amp; Services → Library» включите Google Sheets API.</li>
               <li>
-                В «IAM &amp; Admin → Service Accounts» создайте сервисный аккаунт, затем в его «Keys» добавьте ключ
-                типа JSON — скачается файл.
+                Откройте console.cloud.google.com, создайте проект (или выберите
+                свой).
               </li>
-              <li>Загрузите этот файл сюда и откройте обе таблицы для e-mail аккаунта с правом редактора.</li>
+              <li>
+                В «APIs &amp; Services → Library» включите Google Sheets API.
+              </li>
+              <li>
+                В «IAM &amp; Admin → Service Accounts» создайте сервисный
+                аккаунт, затем в его «Keys» добавьте ключ типа JSON — скачается
+                файл.
+              </li>
+              <li>
+                Загрузите этот файл выше, вставьте ссылку на таблицу рейтинга и
+                откройте таблицу для e-mail аккаунта с правом редактора.
+                Сохраните.
+              </li>
+              <li>
+                Нажмите «Сохранить файл настроек» и передайте файл ведущим.
+                Храните его как пароль: с ним можно писать в таблицу рейтинга.
+                Отозвать доступ — удалить ключ в Google Cloud.
+              </li>
             </ol>
+            <button
+              type="button"
+              disabled={!canSaveFile}
+              title={
+                canSaveFile
+                  ? undefined
+                  : "Сначала сохраните ссылку на таблицу рейтинга и ключ"
+              }
+              onClick={() => void saveSettingsFile()}
+            >
+              Сохранить файл настроек
+            </button>
           </details>
         </div>
       )}
       {error && <p className="past-games-error">{error}</p>}
       {check && (
         <div className="sheets-check">
-          <p className="small muted">Настройки сохранены. Проверка таблиц:</p>
-          {(Object.entries(check) as [SheetTarget, { ok: boolean; message: string }][]).map(([t, c]) => (
-            <p key={t} className={c.ok ? 'sheets-ok' : 'past-games-error'}>
-              {c.ok ? '✓' : '✗'} {CHECK_LABELS[t]}: {c.message}
-            </p>
-          ))}
+          <p className="small muted">Настройки сохранены. Проверка таблицы:</p>
+          <p className={check.ok ? "sheets-ok" : "past-games-error"}>
+            {check.ok ? "✓" : "✗"} {check.message}
+          </p>
         </div>
       )}
       <div className="modal-actions">
         <button type="button" onClick={onClose}>
-          {check ? 'Закрыть' : 'Отмена'}
+          {check ? "Закрыть" : "Отмена"}
         </button>
-        <button type="button" className="primary" disabled={busy || config === null} onClick={() => void save()}>
-          {busy ? 'Проверяем…' : check ? 'Сохранить и проверить снова' : 'Сохранить'}
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || config === null}
+          onClick={() => void save()}
+        >
+          {busy
+            ? "Проверяем…"
+            : check
+              ? "Сохранить и проверить снова"
+              : "Сохранить"}
         </button>
       </div>
     </Modal>
@@ -170,10 +279,10 @@ export function SheetsDialog({ onClose }: { onClose: () => void }) {
 }
 
 /**
- * Кнопки выгрузки выбранных игр в таблицу турнира и в общую таблицу рейтинга.
- * `rated` — есть ли среди игр рейтинговые: иначе в общую таблицу выгружать нечего.
+ * Кнопка выгрузки выбранных игр в таблицу рейтинга.
+ * `rated` — есть ли среди игр рейтинговые: иначе выгружать нечего.
  */
-export function SheetsExportButtons({
+export function RatingExportButton({
   ids,
   rated,
   onDone,
@@ -184,34 +293,33 @@ export function SheetsExportButtons({
   onDone?: () => void;
   onStatus: (s: { ok: boolean; text: string } | null) => void;
 }) {
-  const [busy, setBusy] = useState<SheetTarget | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const run = async (target: SheetTarget) => {
-    setBusy(target);
+  const run = async () => {
+    setBusy(true);
     onStatus(null);
     try {
-      onStatus({ ok: true, text: exportSummary(target, await exportToSheet(target, ids)) });
+      onStatus({ ok: true, text: exportSummary(await exportToRating(ids)) });
       onDone?.();
     } catch (e) {
       onStatus({ ok: false, text: (e as Error).message });
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
   return (
-    <>
-      <button type="button" disabled={ids.length === 0 || busy !== null} onClick={() => void run('tournament')}>
-        {busy === 'tournament' ? 'Выгружаем…' : 'В таблицу турнира'}
-      </button>
-      <button
-        type="button"
-        disabled={ids.length === 0 || !rated || busy !== null}
-        title={rated ? undefined : 'В общую таблицу выгружаются только рейтинговые игры'}
-        onClick={() => void run('rating')}
-      >
-        {busy === 'rating' ? 'Выгружаем…' : 'В общий рейтинг'}
-      </button>
-    </>
+    <button
+      type="button"
+      disabled={ids.length === 0 || !rated || busy}
+      title={
+        rated
+          ? undefined
+          : "В таблицу рейтинга выгружаются только рейтинговые игры"
+      }
+      onClick={() => void run()}
+    >
+      {busy ? "Выгружаем…" : "В рейтинг"}
+    </button>
   );
 }

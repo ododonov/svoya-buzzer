@@ -1,11 +1,9 @@
 import { matchName, type NameMatch } from '@svoya/shared';
 import { useCallback, useEffect, useState } from 'react';
 
-/** Имена из таблиц: игроки рейтинга и новички, зарегистрированные сегодня в таблице турнира. */
+/** Имена из таблицы рейтинга (имя и фамилия, как в таблице). */
 export interface RatingNames {
   rating: string[];
-  registered: string[];
-  warning: string | null;
 }
 
 export type RatingNamesState =
@@ -35,7 +33,7 @@ function load(force: boolean): Promise<RatingNames> {
   return cache.promise;
 }
 
-/** Имена из таблиц для рейтинговой игры; при enabled = false ничего не запрашивается. */
+/** Имена из таблицы рейтинга для рейтинговой игры; при enabled = false ничего не запрашивается. */
 export function useRatingNames(enabled: boolean): RatingNamesState & { reload: () => void } {
   const [state, setState] = useState<RatingNamesState>({ status: enabled ? 'loading' : 'off' });
   const [gen, setGen] = useState(0);
@@ -66,12 +64,7 @@ export function useRatingNames(enabled: boolean): RatingNamesState & { reload: (
   return { ...state, reload };
 }
 
-/** Все известные имена: рейтинг и новички дня. */
-export const knownNames = (n: RatingNames) => [...n.rating, ...n.registered];
-
-/** Сверка имени игрока: совпадение, подсказки или «нет в таблицах»; новичок дня тоже считается совпадением. */
-export function checkPlayerName(name: string, n: RatingNames): NameMatch & { newcomer?: boolean } {
-  const m = matchName(name, knownNames(n));
-  if (m.kind === 'exact') return { ...m, newcomer: !n.rating.includes(m.canonical) };
-  return m;
+/** Сверка имени игрока с рейтингом: совпадение, подсказки или «нет в рейтинге». */
+export function checkPlayerName(name: string, n: RatingNames): NameMatch {
+  return matchName(name, n.rating);
 }

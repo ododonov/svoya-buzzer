@@ -1,7 +1,7 @@
 import type { HostView } from '@svoya/shared';
 import { useState } from 'react';
 import { csvUrl } from './PastGames';
-import { SheetsExportButtons } from './Sheets';
+import { RatingExportButton } from './Sheets';
 import type { HostApi } from './useHost';
 import { useNextTitle } from './useNextTitle';
 
@@ -35,7 +35,7 @@ export function ResultsScreen({ api, view, onNewGame }: { api: HostApi; view: Ho
       {view.gameId && (
         <div className="results-export">
           <span className="muted">Выгрузить итоги:</span>
-          <SheetsExportButtons ids={[view.gameId]} rated={view.settings.rated} onStatus={setStatus} />
+          {view.settings.rated && <RatingExportButton ids={[view.gameId]} rated onStatus={setStatus} />}
           <a className="button-link" href={csvUrl(view.gameId)} download>
             Скачать CSV
           </a>
