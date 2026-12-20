@@ -195,9 +195,14 @@ body.hide-cursor .board-fullscreen {
   background: var(--card);
   border: 2px solid var(--blue);
   animation: board-pop 300ms ease-out;
+  /* Длинное имя («Имя Фамилия») переносится на вторую строку, дальше — многоточие. */
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+  line-height: 1.1;
 }
 .board-joined li.is-empty {
   border: 2px dashed var(--line);
@@ -353,9 +358,15 @@ body.hide-cursor .board-fullscreen {
   font-size: 5vh;
   font-weight: 800;
   max-width: 100%;
+  text-align: center;
+  /* Длинное имя переносится на вторую строку, дальше — многоточие. */
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+  line-height: 1.1;
 }
 /* Золотая медаль лидера: кружок с объёмной заливкой и ободком, без эмодзи. */
 .board-medal {
@@ -491,9 +502,14 @@ body.hide-cursor .board-fullscreen {
 }
 .board-results-name {
   text-align: left;
+  /* Длинное имя переносится на вторую строку, дальше — многоточие. */
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+  line-height: 1.1;
 }
 
 /* Только масштаб, без прозрачности: если браузер приостановит анимацию
