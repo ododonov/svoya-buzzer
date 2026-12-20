@@ -30,6 +30,8 @@ class FakeGoogle {
   column: string[] = [];
   /** Список игроков «Бои»!K с заголовком. */
   ratingPlayers = ['Игроки', 'Иван Балашов', 'Наргиз Хусаинова', ' Иван  Балашов '];
+  /** «Рейтинг Эло»!C3:D — заголовок и строки (числа без форматирования). */
+  eloRows: unknown[][] = [['Игрок', 'Эло'], ['Иван Балашов', 1080], ['Наргиз Хусаинова', '1012'], ['', ''], ['Без Эло', '']];
   calls: { method: string; url: string; body: unknown }[] = [];
   status = 200;
 
@@ -44,6 +46,7 @@ class FakeGoogle {
       return res(200, { sheets: this.titles.map((title, i) => ({ properties: { sheetId: i, title } })) });
     if (decodeURIComponent(url).includes('!1:1')) return res(200, this.header.length ? { values: [this.header] } : {});
     if (decodeURIComponent(url).includes("'Бои'!K1:K")) return res(200, { values: [this.ratingPlayers] });
+    if (decodeURIComponent(url).includes("'Рейтинг Эло'!C3:D")) return res(200, { values: this.eloRows });
     if (url.includes('majorDimension=COLUMNS')) return res(200, { values: [[this.header[0] ?? '', ...this.column]] });
     return res(200, {});
   };
@@ -204,7 +207,18 @@ describe('имена игроков из таблицы рейтинга', () =>
   beforeEach(() => exporter.update({ ratingUrl: URL, serviceKey: KEY }));
 
   it('без повторов и лишних пробелов, по алфавиту', async () => {
-    expect(await exporter.players()).toEqual({ rating: ['Иван Балашов', 'Наргиз Хусаинова'] });
+    expect(await exporter.players()).toEqual({
+      rating: ['Иван Балашов', 'Наргиз Хусаинова'],
+      elo: { 'Иван Балашов': 1080, 'Наргиз Хусаинова': 1012 },
+    });
+  });
+
+  it('лист Эло не того вида — имена есть, Эло нет, с причиной', async () => {
+    google.eloRows = [['Место', '±']];
+    const r = await exporter.players();
+    expect(r.rating).toHaveLength(2);
+    expect(r.elo).toBeNull();
+    expect(r.eloError).toMatch(/нет заголовков «Игрок» и «Эло»/);
   });
 
   it('без списка игроков — ошибка', async () => {

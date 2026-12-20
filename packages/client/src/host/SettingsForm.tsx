@@ -18,7 +18,8 @@ export function SettingsFields({
   const [advanced, setAdvanced] = useState(false);
   const set = <K extends keyof GameSettings>(key: K, value: GameSettings[K]) => onChange({ ...settings, [key]: value });
   const seconds = (ms: number) => String(Math.round(ms / 100) / 10);
-  const toMs = (s: string, max: number) => Math.min(max, Math.max(0, Math.round(Number(s.replace(',', '.')) * 1000) || 0));
+  const toMs = (s: string, max: number) =>
+    Math.min(max, Math.max(0, Math.round(Number(s.replace(',', '.')) * 1000) || 0));
 
   return (
     <div className="settings">
@@ -32,8 +33,7 @@ export function SettingsFields({
 
       <label className="settings-row">
         <span>
-          Время ожидания нажатия, с
-          <small>0 — без ограничения</small>
+          Время ожидания нажатия, с<small>0 — без ограничения</small>
         </span>
         <input
           type="number"
@@ -47,8 +47,7 @@ export function SettingsFields({
 
       <label className="settings-row">
         <span>
-          Время на ответ нажавшего, с
-          <small>0 — без ограничения</small>
+          Время на ответ нажавшего, с<small>0 — без ограничения</small>
         </span>
         <input
           type="number"
@@ -170,14 +169,25 @@ export function SettingsDialog({
   );
 }
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({
+  title,
+  onClose,
+  children,
+  wide = false,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  /** Широкое окно (жеребьёвка). */
+  wide?: boolean;
+}) {
   return (
     <div
       className="modal-backdrop"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div className={wide ? 'modal modal-wide' : 'modal'} role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
         {children}
       </div>

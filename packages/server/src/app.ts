@@ -64,6 +64,14 @@ const PaymentSchema = z.object({
   /** Общая сумма сбора за день в рублях; null — не задана. */
   amount: z.number().int().min(0).max(10_000_000).nullable().optional(),
 });
+const RosterName = z.string().trim().min(1).max(100);
+const RosterSchema = z.object({
+  date: DateSchema,
+  /** Добавленные вручную: пришли, но ещё не играли. */
+  added: z.array(RosterName).max(300),
+  /** Выбывшие: не участвуют в жеребьёвке. */
+  out: z.array(RosterName).max(300),
+});
 const SheetsConfigSchema = z.object({
   ratingUrl: z.string().max(2000).optional(),
   serviceKey: z.string().max(20_000).nullable().optional(),
@@ -172,6 +180,16 @@ export function createApp(options: AppOptions = {}): App {
     return { enabled: storage?.getConfig('payment.enabled') === '1', amount: raw === null ? null : Number(raw) };
   };
 
+  /** Состав дня: добавленные вручную и выбывшие (остальные участники — из сыгранных боёв и лобби). */
+  const roster = (date: string): { added: string[]; out: string[] } => {
+    try {
+      const raw = JSON.parse(storage?.getConfig(`day.roster.${date}`) ?? 'null') as { added?: string[]; out?: string[] } | null;
+      return { added: raw?.added ?? [], out: raw?.out ?? [] };
+    } catch {
+      return { added: [], out: [] };
+    }
+  };
+
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
 
@@ -267,7 +285,20 @@ export function createApp(options: AppOptions = {}): App {
           json(res, 400, { error: 'date=ГГГГ-ММ-ДД' });
           return;
         }
-        json(res, 200, { date, players: storage.dayPlayerNames(date), payment: payment(date) });
+        json(res, 200, {
+          date,
+          players: storage.dayPlayerNames(date),
+          results: storage.dayResults(date).map(({ gameId, players, place, name, score, plusScore }) => ({
+            gameId,
+            players,
+            place,
+            name,
+            score,
+            plusScore,
+          })),
+          roster: roster(date),
+          payment: payment(date),
+        });
         return;
       }
       if (url.pathname === '/api/day/payment') {
@@ -278,6 +309,14 @@ export function createApp(options: AppOptions = {}): App {
             if (amount !== null) storage.setConfig('payment.lastAmount', String(amount));
           }
           json(res, 200, payment(date));
+        });
+        return;
+      }
+      // Состав дня для жеребьёвки: кто добавлен вручную и кто выбыл.
+      if (url.pathname === '/api/day/roster') {
+        hostPost(req, res, RosterSchema, ({ date, added, out }) => {
+          storage.setConfig(`day.roster.${date}`, JSON.stringify({ added, out }));
+          json(res, 200, roster(date));
         });
         return;
       }

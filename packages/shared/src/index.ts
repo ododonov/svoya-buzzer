@@ -6,3 +6,4 @@ export * from './clock';
 export * from './titles';
 export * from './wifi';
 export * from './names';
+export * from './day';

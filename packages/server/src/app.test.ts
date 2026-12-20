@@ -3,6 +3,7 @@ import { parseServerMessage, type BoardView, type HostView, type PlayerView, typ
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { createApp, type App } from './app';
+import { Storage } from './storage';
 import { serverNow } from './time';
 
 let app: App;
@@ -309,5 +310,61 @@ describe('HTTP', () => {
     const res = await fetch(`http://${base}/api/host-token`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ token: app.hostToken });
+  });
+});
+
+describe('HTTP: игровой день', () => {
+  let dayApp: App;
+  let storage: Storage;
+  let url: string;
+  beforeEach(async () => {
+    storage = new Storage(':memory:');
+    dayApp = createApp({ storage });
+    await new Promise<void>((resolve) => dayApp.server.listen(0, '127.0.0.1', resolve));
+    url = `http://127.0.0.1:${(dayApp.server.address() as AddressInfo).port}`;
+  });
+  afterEach(async () => {
+    await dayApp.close();
+    storage.close();
+  });
+
+  const post = (path: string, body: unknown) =>
+    fetch(url + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-host-token': dayApp.hostToken },
+      body: JSON.stringify(body),
+    });
+
+  it('итоги дня, состав и сбор', async () => {
+    const at = new Date(2026, 11, 20, 19).getTime();
+    storage.finish(
+      { id: '11111111-1111-4111-8111-111111111111', title: 'Бой 1', settings: {} },
+      [
+        { playerId: 'a', name: 'Аня', score: 300, place: 1 },
+        { playerId: 'b', name: 'Борис', score: 100, place: 2 },
+      ],
+      [],
+      at,
+    );
+    expect((await post('/api/day/roster', { date: '2026-12-20', added: ['Вера'], out: ['Борис'] })).status).toBe(200);
+    expect((await post('/api/day/roster', { date: '2026-12-20', added: [''], out: [] })).status).toBe(400);
+    expect((await post('/api/day/payment', { date: '2026-12-20', enabled: true, amount: 3000 })).status).toBe(200);
+    const day = (await (await fetch(`${url}/api/day?date=2026-12-20`)).json()) as Record<string, unknown>;
+    expect(day).toMatchObject({
+      players: ['Аня', 'Борис'],
+      results: [
+        { place: 1, name: 'Аня', players: 2, plusScore: 300 },
+        { place: 2, name: 'Борис', players: 2 },
+      ],
+      roster: { added: ['Вера'], out: ['Борис'] },
+      payment: { enabled: true, amount: 3000 },
+    });
+    // Сумма по умолчанию для другого дня — последняя введённая.
+    expect(await (await fetch(`${url}/api/day?date=2026-12-21`)).json()).toMatchObject({
+      players: [],
+      roster: { added: [], out: [] },
+      payment: { amount: 3000 },
+    });
+    expect((await fetch(`${url}/api/day?date=вчера`)).status).toBe(400);
   });
 });

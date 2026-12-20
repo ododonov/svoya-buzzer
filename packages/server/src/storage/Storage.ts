@@ -274,6 +274,12 @@ export class Storage {
     return days;
   }
 
+  /** Итоги всех завершённых игр дня (ГГГГ-ММ-ДД): для очков дня и жеребьёвки. */
+  dayResults(date: string): ExportRow[] {
+    const ids = this.finishedDays().find((d) => d.date === date)?.ids ?? [];
+    return ids.length === 0 ? [] : this.exportRows(ids);
+  }
+
   /** Имена всех, кто играл в завершённых играх этого дня (ГГГГ-ММ-ДД), без повторов. */
   dayPlayerNames(date: string): string[] {
     const ids = this.finishedDays().find((d) => d.date === date)?.ids ?? [];

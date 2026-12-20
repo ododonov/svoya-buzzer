@@ -151,6 +151,14 @@ export class SheetsClient {
     return (r.values?.[0] ?? []).map((v) => String(v ?? '').trim()).filter((v) => v !== '');
   }
 
+  /** Значения диапазона по строкам, без форматирования (числа — числами). */
+  async rows(spreadsheetId: string, title: string, range: string): Promise<unknown[][]> {
+    const r = await this.api<{ values?: unknown[][] }>(
+      `${spreadsheetId}/values/${encodeURIComponent(`${quote(title)}!${range}`)}?valueRenderOption=UNFORMATTED_VALUE`,
+    );
+    return r.values ?? [];
+  }
+
   /** Значения первой колонки листа (по строкам, начиная с первой). */
   async firstColumn(spreadsheetId: string, title: string): Promise<string[]> {
     const r = await this.api<{ values?: string[][] }>(

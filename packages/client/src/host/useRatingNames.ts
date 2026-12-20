@@ -1,9 +1,12 @@
 import { matchName, type NameMatch } from '@svoya/shared';
 import { useCallback, useEffect, useState } from 'react';
 
-/** Имена из таблицы рейтинга (имя и фамилия, как в таблице). */
+/** Имена из таблицы рейтинга (имя и фамилия, как в таблице) и текущий Эло. */
 export interface RatingNames {
   rating: string[];
+  /** Эло по имени; null — лист «Рейтинг Эло» не прочитан. */
+  elo: Record<string, number> | null;
+  eloError?: string;
 }
 
 export type RatingNamesState =

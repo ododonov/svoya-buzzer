@@ -16,6 +16,8 @@ export interface SheetTemplate {
   header: readonly string[];
   /** Где в таблице список всех игроков рейтинга: лист, колонка и её заголовок в первой строке. */
   players: { sheet: string; column: string; title: string };
+  /** Текущий рейтинг: лист, строка заголовка и колонки имени и Эло с их заголовками. */
+  elo: { sheet: string; headerRow: number; name: [string, string]; elo: [string, string] };
 }
 
 export const RATING_TEMPLATE: SheetTemplate = {
@@ -24,6 +26,7 @@ export const RATING_TEMPLATE: SheetTemplate = {
   sheets: ['Рейтинг Эло', 'История', 'Импорт', 'Настройки', 'Бои'],
   header: RESULTS_HEADER,
   players: { sheet: 'Бои', column: 'K', title: 'Игроки' },
+  elo: { sheet: 'Рейтинг Эло', headerRow: 3, name: ['C', 'Игрок'], elo: ['D', 'Эло'] },
 };
 
 /** Прежняя таблица игрового дня: её листы узнаём, чтобы подсказать, что ссылка не та. */

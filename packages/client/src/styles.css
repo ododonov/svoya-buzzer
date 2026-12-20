@@ -1248,3 +1248,102 @@ a.button-link {
 .past-games-day .link {
   margin-left: 16px;
 }
+
+/* Жеребьёвка: игроки дня слева, столы справа. */
+.modal.modal-wide {
+  width: min(1100px, calc(100vw - 32px));
+}
+.draw {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 24px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .draw {
+    grid-template-columns: 1fr;
+  }
+}
+.draw h3 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+.draw-add {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.draw-add input {
+  flex: 1;
+  min-width: 0;
+}
+.draw-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.draw-table th {
+  text-align: left;
+  font-weight: 600;
+  color: #6b6b6b;
+  font-size: 13px;
+  padding: 4px 6px;
+  border-bottom: 1px solid #e7e5e4;
+}
+.draw-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid #f5f5f4;
+}
+.draw-table tr.is-out td:first-child {
+  color: #a8a29e;
+  text-decoration: line-through;
+}
+.draw-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.draw-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: #6b6b6b;
+}
+.draw-controls input {
+  width: 6em;
+}
+.draw-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.draw-card {
+  border: 1px solid #e7e5e4;
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.draw-card h4 {
+  margin: 0 0 6px;
+}
+.draw-card ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.draw-card li {
+  display: flex;
+  flex-direction: column;
+  padding: 5px 0;
+  border-top: 1px solid #f5f5f4;
+}
+.draw-card li:first-child {
+  border-top: none;
+}
+.draw-name {
+  font-weight: 600;
+}
+.draw-met {
+  color: #b45309;
+}

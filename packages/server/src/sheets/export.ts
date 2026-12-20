@@ -41,9 +41,13 @@ export interface ExportResult {
   sheet: string;
 }
 
-/** Имена игроков рейтинга (имя и фамилия, как в таблице) — для сверки имён перед рейтинговой игрой. */
+/** Имена игроков рейтинга (имя и фамилия, как в таблице) — для сверки имён — и их текущий Эло. */
 export interface PlayerNames {
   rating: string[];
+  /** Эло по имени из листа «Рейтинг Эло»; null — лист не прочитан (тогда жеребьёвка по Эло недоступна). */
+  elo: Record<string, number> | null;
+  /** Почему Эло не прочитан. */
+  eloError?: string;
 }
 
 /** Итог проверки таблицы: ok или причина, почему писать в неё нельзя. */
@@ -135,8 +139,35 @@ export class SheetsExporter {
         throw new SheetsError(`На листе «${sheet}» в ${column}1 нет заголовка «${title}» — список игроков не найден.`, 409);
       }
       const rating = [...new Set(names.map((n) => n.replace(/\s+/g, ' ').trim()).filter(Boolean))];
-      return { rating: rating.sort((a, b) => a.localeCompare(b, 'ru')) };
+      let elo: Record<string, number> | null = null;
+      let eloError: string | undefined;
+      try {
+        elo = await this.readElo(client, ref);
+      } catch (e) {
+        if (!(e instanceof SheetsError)) throw e;
+        eloError = e.message;
+      }
+      return { rating: rating.sort((a, b) => a.localeCompare(b, 'ru')), elo, ...(eloError && { eloError }) };
     });
+  }
+
+  /** Текущий Эло из листа «Рейтинг Эло»: заголовки колонок проверяются, пустые и нечисловые строки пропускаются. */
+  private async readElo(client: SheetsClient, ref: SheetRef): Promise<Record<string, number>> {
+    const { sheet, headerRow, name, elo } = RATING_TEMPLATE.elo;
+    const [head, ...rows] = await client.rows(ref.spreadsheetId, sheet, `${name[0]}${headerRow}:${elo[0]}`);
+    if (String(head?.[0] ?? '').trim() !== name[1] || String(head?.[1] ?? '').trim() !== elo[1]) {
+      throw new SheetsError(
+        `На листе «${sheet}» в строке ${headerRow} нет заголовков «${name[1]}» и «${elo[1]}» (колонки ${name[0]}–${elo[0]}).`,
+        409,
+      );
+    }
+    const out: Record<string, number> = {};
+    for (const [n, v] of rows) {
+      const player = String(n ?? '').replace(/\s+/g, ' ').trim();
+      const value = typeof v === 'number' ? v : Number(String(v ?? '').replace(',', '.'));
+      if (player && Number.isFinite(value) && String(v ?? '').trim() !== '') out[player] = value;
+    }
+    return out;
   }
 
   private enqueue<T>(fn: () => Promise<T>): Promise<T> {
