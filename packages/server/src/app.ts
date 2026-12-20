@@ -61,7 +61,7 @@ const DateSchema = z.string().regex(/^\d{4}-\d\d-\d\d$/);
 const PaymentSchema = z.object({
   date: DateSchema,
   enabled: z.boolean().optional(),
-  /** Общая сумма сбора за день в рублях; null — не задана. */
+  /** Общая сумма сбора за день (целое, без валюты); null — не задана. */
   amount: z.number().int().min(0).max(10_000_000).nullable().optional(),
 });
 const RosterName = z.string().trim().min(1).max(100);

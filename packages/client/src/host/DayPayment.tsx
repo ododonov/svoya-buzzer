@@ -3,7 +3,7 @@ import { hostPost } from './api';
 
 interface Payment {
   enabled: boolean;
-  /** Общая сумма сбора за день, ₽; null — не задана. */
+  /** Общая сумма сбора за день (без валюты); null — не задана. */
   amount: number | null;
 }
 
@@ -36,7 +36,7 @@ export function dayParticipants(played: readonly string[], current: readonly str
   return [...seen.values()];
 }
 
-/** Доля с человека: сумма поровну на всех, с округлением вверх до рубля. */
+/** Доля с человека: сумма поровну на всех, с округлением вверх до целого. */
 export const share = (amount: number, people: number) => (people > 0 ? Math.ceil(amount / people) : 0);
 
 const PAYMENT_EVENT = 'svoya-day-payment';
@@ -44,7 +44,7 @@ const PAYMENT_EVENT = 'svoya-day-payment';
 /** Сообщить панели сбора, что состав дня или настройки сбора изменились. */
 export const notifyDayChanged = () => window.dispatchEvent(new Event(PAYMENT_EVENT));
 
-const rub = (n: number) => `${n.toLocaleString('ru-RU')} ₽`;
+const num = (n: number) => n.toLocaleString('ru-RU');
 
 /** Состояние модуля оплаты на сегодня; `refresh` — перечитать после завершения игры. */
 export function useDay() {
@@ -93,7 +93,7 @@ export function DayPayment({ current, gameKey }: { current: readonly string[]; g
     if (draft === null) return;
     const value = draft.trim() === '' ? null : Number(draft.replace(/\s/g, ''));
     if (value !== null && (!Number.isInteger(value) || value < 0)) {
-      setError('Сумма — целое число рублей');
+      setError('Сумма — целое число');
       return;
     }
     setError(null);
@@ -114,13 +114,12 @@ export function DayPayment({ current, gameKey }: { current: readonly string[]; g
           onBlur={commit}
           onKeyDown={(e) => e.key === 'Enter' && commit()}
         />
-        <span>₽</span>
       </label>
       <span className="day-payment-people" title={people.join(', ') || 'Пока никого'}>
         участников: <b>{people.length}</b>
       </span>
       <span className="day-payment-share">
-        с человека: <b>{amount && people.length ? rub(share(amount, people.length)) : '—'}</b>
+        с человека: <b>{amount && people.length ? num(share(amount, people.length)) : '—'}</b>
       </span>
       {error && <span className="past-games-error small">{error}</span>}
     </section>
