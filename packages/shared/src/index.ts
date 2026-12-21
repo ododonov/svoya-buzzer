@@ -7,3 +7,4 @@ export * from './titles';
 export * from './wifi';
 export * from './names';
 export * from './day';
+export * from './update';

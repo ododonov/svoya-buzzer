@@ -14,7 +14,7 @@
 **Скачать последнюю версию:**
 [svoya-buzzer.exe](https://github.com/ododonov/svoya-buzzer/releases/latest/download/svoya-buzzer.exe)
 · [все версии](https://github.com/ododonov/svoya-buzzer/releases)
-(репозиторий приватный — нужен вход в GitHub с доступом к нему).
+— вход в GitHub не нужен. Следующие версии ставятся кнопкой «Обновить» на пульте.
 
 Запустите файл — откроется пульт в браузере. Подробности, брандмауэр и сеть — в
 [инструкции первого запуска](docs/first-run.md).
@@ -49,7 +49,8 @@ http://<IP ноутбука>:5173/play.
 
 ### Выпуск версии
 
-Поднимите `version` в `package.json`, закоммитьте и поставьте тег — GitHub Actions
+Поднимите `version` во всех `package.json` (корень и `packages/*`; пульт показывает и сравнивает
+с релизом версию из `packages/server/package.json`), закоммитьте и поставьте тег `vX.Y.Z` — GitHub Actions
 прогонит проверки, соберёт exe и опубликует релиз
 ([.github/workflows/release.yml](.github/workflows/release.yml)):
 

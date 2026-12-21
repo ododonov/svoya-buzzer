@@ -8,6 +8,7 @@ import { NewGameScreen } from '../host/NewGameScreen';
 import { ResultsScreen } from '../host/ResultsScreen';
 import { SheetsDialog } from '../host/Sheets';
 import { unlockAudio } from '../host/sound';
+import { UpdateBanner, useUpdate, VersionBadge } from '../host/UpdateBanner';
 import { useHost } from '../host/useHost';
 import { useRtt } from '../net/useConnection';
 
@@ -15,6 +16,7 @@ import { useRtt } from '../net/useConnection';
 export function HostPage() {
   const api = useHost();
   const rtt = useRtt(api.conn);
+  const update = useUpdate();
   const { view } = api;
   const [newGameForm, setNewGameForm] = useState(false);
   const [sheetsOpen, setSheetsOpen] = useState(false);
@@ -49,6 +51,7 @@ export function HostPage() {
     <main className="host">
       <header className="host-top">
         <h1>Своя игра · пульт</h1>
+        {!api.authError && <VersionBadge update={update} />}
         {view?.gameId && view.phase !== 'lobby' && <span className="host-title">{view.title}</span>}
         <button
           type="button"
@@ -81,6 +84,7 @@ export function HostPage() {
         )}
         <ConnectionBadge status={api.status} rtt={rtt} />
       </header>
+      {!api.authError && <UpdateBanner update={update} />}
       {view?.recovered && (
         <div className="recovered-banner" role="status">
           Сервер был перезапущен — игра восстановлена со счётом. Вопрос, который шёл в этот момент, сброшен; телефоны

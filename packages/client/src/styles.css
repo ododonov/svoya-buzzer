@@ -52,6 +52,7 @@ body {
 .host-top h1 {
   margin: 0;
   font-size: 20px;
+  white-space: nowrap;
 }
 .host-title {
   color: #6b6b6b;
@@ -1346,4 +1347,40 @@ a.button-link {
 }
 .draw-met {
   color: #b45309;
+}
+
+/* Версия программы и обновление с пульта */
+.host-top .host-version {
+  white-space: nowrap;
+  font-size: 13px;
+  color: #6b6b6b;
+  padding: 4px 6px;
+  text-decoration: none;
+}
+.update-banner {
+  background: #dbeafe;
+  color: #1e3a8a;
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.update-banner-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.update-banner progress {
+  width: 100%;
+}
+.update-banner .muted {
+  color: #1e40af;
+  opacity: 0.8;
+  font-size: 14px;
+}
+.update-error {
+  color: #991b1b;
+  font-weight: 600;
 }

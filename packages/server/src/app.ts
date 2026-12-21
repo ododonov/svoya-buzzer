@@ -17,6 +17,7 @@ import {
 } from './storage';
 import { SheetsError, SheetsExporter, type FetchFn } from './sheets';
 import { serverNow } from './time';
+import { UpdateError, type Updater } from './update';
 import { wifiInterfaces } from './wifi';
 
 export interface App {
@@ -37,6 +38,8 @@ export interface AppOptions {
   log?: (msg: string) => void;
   /** Запросы к Google (в тестах — заглушка). */
   fetch?: FetchFn;
+  /** Обновление программы с пульта; без него пульт не показывает версию и обновления. */
+  updater?: Updater;
 }
 
 const realClock: Clock = { now: serverNow };
@@ -163,7 +166,7 @@ export function createApp(options: AppOptions = {}): App {
       try {
         await handle(parsed.data);
       } catch (e) {
-        if (e instanceof SheetsError) json(res, e.status, { error: e.message });
+        if (e instanceof SheetsError || e instanceof UpdateError) json(res, e.status, { error: e.message });
         else {
           options.log?.(`Ошибка запроса ${req.url}: ${(e as Error).message}`);
           json(res, 500, { error: (e as Error).message });
@@ -220,6 +223,40 @@ export function createApp(options: AppOptions = {}): App {
 
     if (url.pathname === '/api/health') {
       json(res, 200, { ok: true, now: clock.now() });
+      return;
+    }
+
+    // Версия программы и обновление с GitHub — только с ноутбука. Пока идёт игра, обновлять нельзя.
+    if (url.pathname.startsWith('/api/update')) {
+      if (!fromHostMachine(req)) {
+        json(res, 403, { error: 'only available from localhost' });
+        return;
+      }
+      const updater = options.updater;
+      if (!updater) {
+        json(res, 503, { error: 'Обновление недоступно' });
+        return;
+      }
+      const busy = () => engine.phase !== null && engine.phase !== 'finished';
+      if (url.pathname === '/api/update' && req.method === 'GET') {
+        void updater.check().then(() => json(res, 200, updater.status(busy())));
+        return;
+      }
+      if (url.pathname === '/api/update/check') {
+        hostPost(req, res, z.object({}), async () => {
+          await updater.check(true);
+          json(res, 200, updater.status(busy()));
+        });
+        return;
+      }
+      if (url.pathname === '/api/update/install') {
+        hostPost(req, res, z.object({}), () => {
+          updater.install(busy());
+          json(res, 200, updater.status(busy()));
+        });
+        return;
+      }
+      json(res, 404, { error: 'not found' });
       return;
     }
 
