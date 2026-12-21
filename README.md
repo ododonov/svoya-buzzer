@@ -5,10 +5,11 @@
 
 Техническое задание: [ТЗ: кнопочная система для «Своей игры»](https://claude.ai/artifact/HoWiYmjswjRx9wWao2raoD).
 Инструкция для ведущего: [docs/first-run.md](docs/first-run.md).
+Идеи и планы следующих версий: [План развития](https://claude.ai/artifact/LurweaYcVKXqxKxcG771bm).
 
 ## Для ведущего
 
-Нужен только файл `svoya-buzzer.exe` (Windows, без установки и интернета).
+Нужен только файл `svoya-buzzer.exe` (Windows, без установки; интернет — только для выгрузки в общий рейтинг).
 
 **Скачать последнюю версию:**
 [svoya-buzzer.exe](https://github.com/ododonov/svoya-buzzer/releases/latest/download/svoya-buzzer.exe)
@@ -24,7 +25,7 @@
 packages/
   shared/   # zod-схемы сообщений, типы состояния, синхронизация часов
   server/   # GameEngine, WebSocket-шлюз, хранилище SQLite, HTTP, раздача фронтенда
-  client/   # React: пульт ведущего /host и экран игрока /play
+  client/   # React: пульт ведущего /host, экран игрока /play, табло /board
 scripts/    # сборка exe
 docs/       # инструкция, заметки по реализации
 ```
