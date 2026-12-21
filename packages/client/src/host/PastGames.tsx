@@ -183,7 +183,7 @@ export function PastGames() {
             <span className="muted">{count > 0 ? `Выделено: ${count}` : 'Ничего не выделено'}</span>
             <button
               type="button"
-              className="link"
+              className="small"
               onClick={() => setSelected(allSelected ? new Set() : new Set(data.ids))}
             >
               {allSelected ? 'Снять выделение' : `Выделить все (${data.total})`}
@@ -196,13 +196,13 @@ export function PastGames() {
             />
             <button
               type="button"
-              className="primary"
+              className="small"
               disabled={count === 0 || busy}
               onClick={() => void download([...selected])}
             >
               Скачать в CSV
             </button>
-            <button type="button" className="bad" disabled={count === 0 || busy} onClick={remove}>
+            <button type="button" className="small danger" disabled={count === 0 || busy} onClick={remove}>
               Удалить
             </button>
           </div>
@@ -293,7 +293,7 @@ export function PastGames() {
                         {g.exported && <span title="Выгружена в таблицу рейтинга">✓</span>}
                       </td>
                       <td>
-                        <a href={csvUrl(g.id)} download>
+                        <a className="button small" href={csvUrl(g.id)} download>
                           CSV
                         </a>
                       </td>
@@ -305,13 +305,13 @@ export function PastGames() {
           </table>
           {pages > 1 && (
             <nav className="past-games-pager" aria-label="Страницы">
-              <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>
+              <button type="button" className="small" disabled={page === 0} onClick={() => setPage(page - 1)}>
                 ← Назад
               </button>
               <span>
                 Страница {page + 1} из {pages}
               </span>
-              <button type="button" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>
+              <button type="button" className="small" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>
                 Вперёд →
               </button>
             </nav>
@@ -368,7 +368,7 @@ function DayRow({
       <td colSpan={6}>
         <span className="past-games-day-title">{title}</span>
         <span className="muted"> · {games(day.ids.length, 'игра')}</span>
-        <button type="button" className="link" disabled={busy} onClick={onDownload}>
+        <button type="button" className="small" disabled={busy} onClick={onDownload}>
           Скачать день в CSV
         </button>
       </td>

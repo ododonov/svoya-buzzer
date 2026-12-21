@@ -36,7 +36,7 @@ export function ResultsScreen({ api, view, onNewGame }: { api: HostApi; view: Ho
         <div className="results-export">
           <span className="muted">Выгрузить итоги:</span>
           {view.settings.rated && <RatingExportButton ids={[view.gameId]} rated onStatus={setStatus} />}
-          <a className="button-link" href={csvUrl(view.gameId)} download>
+          <a className="button small" href={csvUrl(view.gameId)} download>
             Скачать CSV
           </a>
         </div>
@@ -48,7 +48,7 @@ export function ResultsScreen({ api, view, onNewGame }: { api: HostApi; view: Ho
         </button>
         <button
           type="button"
-          className="primary big"
+          className="primary"
           onClick={() => api.send({ type: 'createGame', title: nextTitle, settings: view.settings })}
         >
           Ещё игра: {nextTitle}

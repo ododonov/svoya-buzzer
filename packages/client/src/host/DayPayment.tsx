@@ -66,26 +66,27 @@ export function useDay() {
     const r = await hostPost('/api/day/payment', { date: today(), ...patch });
     const payment = (await r.json()) as Payment;
     setDay((d) => (d ? { ...d, payment } : d));
+    // Сбор показан в нескольких местах (строка между играми, окно «Игроки дня») — пусть перечитают.
+    notifyDayChanged();
   }, []);
 
   return { day, refresh, setPayment };
 }
 
-/**
- * Сбор за игровой день (отключаемый модуль): ведущий вводит общую сумму, она делится поровну
- * на всех участников дня — сыгравших сегодня и тех, кто сейчас в игре. Число участников
- * растёт по ходу дня, доля пересчитывается сама.
- */
-export function DayPayment({ current, gameKey }: { current: readonly string[]; gameKey?: string | null }) {
-  const { day, refresh, setPayment } = useDay();
+/** Сумма сбора, число участников и доля с человека — одинаково в строке между играми и в окне «Игроки дня». */
+function PaymentFields({
+  day,
+  current,
+  setPayment,
+  onError,
+}: {
+  day: DayInfo;
+  current: readonly string[];
+  setPayment: (patch: Partial<Payment>) => Promise<void>;
+  onError: (message: string | null) => void;
+}) {
   const [draft, setDraft] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  // Завершённая игра добавляет участников дня: перечитываем при смене игры.
-  useEffect(refresh, [refresh, gameKey]);
-
-  if (!day?.payment.enabled) return null;
-  // Участники дня — и добавленные на жеребьёвке: они пришли и платят, даже если ещё не играли.
+  // Участники дня — и добавленные в список игроков: они пришли и платят, даже если ещё не играли.
   const people = dayParticipants(day.players, [...current, ...day.roster.added]);
   const amount = day.payment.amount;
 
@@ -93,19 +94,19 @@ export function DayPayment({ current, gameKey }: { current: readonly string[]; g
     if (draft === null) return;
     const value = draft.trim() === '' ? null : Number(draft.replace(/\s/g, ''));
     if (value !== null && (!Number.isInteger(value) || value < 0)) {
-      setError('Сумма — целое число');
+      onError('Сумма — целое число');
       return;
     }
-    setError(null);
+    onError(null);
     setPayment({ amount: value })
       .then(() => setDraft(null))
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => onError(e.message));
   };
 
   return (
-    <section className="panel day-payment">
+    <>
       <label className="day-payment-amount">
-        <span>Сбор за день</span>
+        <span>Сумма</span>
         <input
           inputMode="numeric"
           value={draft ?? (amount === null ? '' : String(amount))}
@@ -121,24 +122,98 @@ export function DayPayment({ current, gameKey }: { current: readonly string[]; g
       <span className="day-payment-share">
         с человека: <b>{amount && people.length ? num(share(amount, people.length)) : '—'}</b>
       </span>
+    </>
+  );
+}
+
+/**
+ * Сбор за игровой день (отключаемый модуль): ведущий вводит общую сумму, она делится поровну
+ * на всех участников дня — сыгравших сегодня и тех, кто сейчас в игре. Число участников
+ * растёт по ходу дня, доля пересчитывается сама. Строка видна между играми, пока сбор включён;
+ * включают и настраивают его в окне «Игроки дня».
+ */
+export function DayPayment({ current, gameKey }: { current: readonly string[]; gameKey?: string | null }) {
+  const { day, refresh, setPayment } = useDay();
+  const [error, setError] = useState<string | null>(null);
+
+  // Завершённая игра добавляет участников дня: перечитываем при смене игры.
+  useEffect(refresh, [refresh, gameKey]);
+
+  if (!day?.payment.enabled) return null;
+  return (
+    <section className="panel day-payment">
+      <span className="day-payment-title">Сбор за день</span>
+      <PaymentFields day={day} current={current} setPayment={setPayment} onError={setError} />
       {error && <span className="past-games-error small">{error}</span>}
     </section>
   );
 }
 
-/** Переключатель модуля в шапке пульта. */
-export function DayPaymentToggle() {
+/** Сбор за день в окне «Игроки дня»: переключатель и, когда включён, сумма и доля. */
+export function DayPaymentBox({ current }: { current: readonly string[] }) {
   const { day, setPayment } = useDay();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   if (!day) return null;
   const on = day.payment.enabled;
+  const toggle = () => {
+    setBusy(true);
+    setError(null);
+    setPayment({ enabled: !on })
+      .catch((e: Error) => setError(`Не удалось ${on ? 'выключить' : 'включить'} сбор: ${e.message}`))
+      .finally(() => setBusy(false));
+  };
   return (
-    <label className="day-payment-toggle" title="Сбор за день: общая сумма делится поровну на участников дня — сыгравших сегодня и добавленных на жеребьёвке">
-      <input
-        type="checkbox"
-        checked={on}
-        onChange={() => void setPayment({ enabled: !on }).then(notifyDayChanged)}
-      />
-      Сбор за день
-    </label>
+    <section className="day-payment-box">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        className="switch"
+        disabled={busy}
+        title="Общая сумма делится поровну на участников дня — сыгравших сегодня и добавленных в список"
+        onClick={toggle}
+      >
+        <span className="switch-track" aria-hidden="true">
+          <span className="switch-thumb" />
+        </span>
+        Сбор за день
+      </button>
+      {on && (
+        <div className="day-payment">
+          <PaymentFields day={day} current={current} setPayment={setPayment} onError={setError} />
+        </div>
+      )}
+      {error && <p className="past-games-error small">{error}</p>}
+    </section>
+  );
+}
+
+/** Кнопка «Игроки · N» в шапке: N — участники дня (сыгравшие, текущая игра, добавленные в список). */
+export function PlayersButton({
+  current,
+  gameKey,
+  onClick,
+}: {
+  current: readonly string[];
+  gameKey?: string | null;
+  onClick: () => void;
+}) {
+  const { day, refresh } = useDay();
+  useEffect(refresh, [refresh, gameKey]);
+  const n = day ? dayParticipants(day.players, [...current, ...day.roster.added]).length : 0;
+  return (
+    <button
+      type="button"
+      className="small"
+      title="Игроки дня: список, сбор за день и жеребьёвка по столам"
+      onClick={onClick}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .7 3.2 2.4 3.5 5.2" />
+      </svg>
+      {n > 0 ? `Игроки · ${n}` : 'Игроки'}
+    </button>
   );
 }

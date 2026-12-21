@@ -10,7 +10,7 @@ import {
 } from '@svoya/shared';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { hostPost } from './api';
-import { notifyDayChanged, today } from './DayPayment';
+import { DayPaymentBox, notifyDayChanged, today } from './DayPayment';
 import { Modal } from './SettingsForm';
 import { useRatingNames, type RatingNames } from './useRatingNames';
 
@@ -69,6 +69,7 @@ function eloLookup(names: RatingNames | null) {
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString('ru-RU');
 
 /**
+ * Окно «Игроки дня»: список игроков дня, сбор за день и жеребьёвка.
  * Жеребьёвка игрового дня (как на листе «Жеребьёвка» прежней таблицы дня): игроки дня —
  * сыгравшие сегодня, игроки текущей игры и добавленные вручную; выбывших можно отметить.
  * Расклад только показывается — за столы игроки садятся и подключаются сами.
@@ -171,24 +172,25 @@ export function DrawDialog({ current, onClose }: { current: readonly string[]; o
     eloNote = `Эло не прочитан: ${names.eloError ?? 'нет данных'}. Режимы по Эло недоступны.`;
 
   return (
-    <Modal title="Жеребьёвка" onClose={onClose} wide>
+    <Modal title={all.length > 0 ? `Игроки дня · ${all.length}` : 'Игроки дня'} onClose={onClose} wide>
       {day === null && !error ? (
         <p className="muted">Загружаем игровой день…</p>
       ) : (
         <div className="draw">
           <section className="draw-roster">
             <h3>
-              Игроки дня{' '}
-              <span className="muted">
-                · {active.length}
-                {all.length > active.length && ` из ${all.length}`}
-              </span>
+              Список{' '}
+              {all.length > active.length && (
+                <span className="muted">
+                  · играют {active.length} из {all.length}
+                </span>
+              )}
             </h3>
             <form className="draw-add" onSubmit={add}>
               <input
                 value={newName}
                 list={names ? 'draw-rating-names' : undefined}
-                placeholder="Имя Фамилия — пришёл, но ещё не играл"
+                placeholder="Имя Фамилия"
                 maxLength={100}
                 onChange={(e) => setNewName(e.target.value)}
               />
@@ -238,7 +240,7 @@ export function DrawDialog({ current, onClose }: { current: readonly string[]; o
                         </td>
                         <td>
                           {addedKeys.has(nameKey(n)) && !playedKeys.has(nameKey(n)) && (
-                            <button type="button" className="link danger" onClick={() => removeAdded(n)}>
+                            <button type="button" className="small danger" onClick={() => removeAdded(n)}>
                               Убрать
                             </button>
                           )}
@@ -249,9 +251,11 @@ export function DrawDialog({ current, onClose }: { current: readonly string[]; o
                 </tbody>
               </table>
             )}
+            <DayPaymentBox current={current} />
           </section>
 
           <section className="draw-result">
+            <h3>Жеребьёвка</h3>
             <div className="draw-controls">
               <label>
                 <span>Режим</span>
@@ -320,8 +324,8 @@ export function DrawDialog({ current, onClose }: { current: readonly string[]; o
       )}
       {error && <p className="past-games-error">{error}</p>}
       <div className="modal-actions">
-        <button type="button" className="primary" onClick={onClose}>
-          Готово
+        <button type="button" onClick={onClose}>
+          Закрыть
         </button>
       </div>
     </Modal>

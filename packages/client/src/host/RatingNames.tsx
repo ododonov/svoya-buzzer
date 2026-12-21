@@ -36,7 +36,7 @@ export function RatingNamesStatus({
     <div className={cls}>
       <span>{text}</span>
       {state.status !== 'loading' && (
-        <button type="button" className="link" onClick={onReload}>
+        <button type="button" className="small" onClick={onReload}>
           Обновить список
         </button>
       )}

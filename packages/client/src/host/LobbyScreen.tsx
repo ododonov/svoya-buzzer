@@ -125,14 +125,14 @@ export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
           <span>Ответ {s.answerTimeoutMs ? `${s.answerTimeoutMs / 1000} с` : 'без лимита'}</span>
           <span>{valueButtons(s).join('/')}</span>
           <span>Минусы: {{ full: 'полные', half: 'половинчатые', none: 'нет' }[s.penaltyMode]}</span>
-          <button type="button" className="link" onClick={() => setSettingsOpen(true)}>
+          <button type="button" className="small" onClick={() => setSettingsOpen(true)}>
             Настройки
           </button>
         </div>
 
         <button
           type="button"
-          className="primary big"
+          className="primary"
           disabled={!enough}
           onClick={() => {
             const odd = [...unmatched, ...exactButDiffers];
@@ -154,7 +154,7 @@ export function LobbyScreen({ api, view }: { api: HostApi; view: HostView }) {
         {!enough && <p className="muted small">Нужно хотя бы {MIN_PLAYERS} игрока</p>}
         <button
           type="button"
-          className="link danger lobby-cancel"
+          className="danger lobby-cancel"
           onClick={() => {
             const ok = window.confirm(
               `Отменить игру «${view.title}»? Она будет удалена, подключившиеся игроки выйдут из лобби.`,

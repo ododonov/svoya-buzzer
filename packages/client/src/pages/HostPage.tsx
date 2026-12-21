@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ConnectionBadge } from '../ConnectionBadge';
 import { DrawDialog } from '../host/DayDraw';
-import { DayPayment, DayPaymentToggle } from '../host/DayPayment';
+import { DayPayment, PlayersButton } from '../host/DayPayment';
 import { GameScreen } from '../host/GameScreen';
 import { LobbyScreen } from '../host/LobbyScreen';
 import { NewGameScreen } from '../host/NewGameScreen';
@@ -50,38 +50,42 @@ export function HostPage() {
   return (
     <main className="host">
       <header className="host-top">
-        <h1>Своя игра · пульт</h1>
-        {!api.authError && <VersionBadge update={update} />}
-        {view?.gameId && view.phase !== 'lobby' && <span className="host-title">{view.title}</span>}
-        <button
-          type="button"
-          className="link board-open"
-          title="Открыть табло в новом окне — перетащите его на проектор и включите полный экран"
-          onClick={() => window.open('/board', 'svoya-board', 'popup,width=1280,height=720')}
-        >
-          Табло для проектора ↗
-        </button>
-        {!api.authError && (
+        {/* Номер версии — под названием, мелко. */}
+        <div className="host-brand">
+          <h1>Своя игра</h1>
+          {!api.authError && <VersionBadge update={update} />}
+        </div>
+        <span className="host-title">{view?.gameId && view.phase !== 'lobby' ? view.title : ''}</span>
+        {/* Инструменты — одной группой справа, малыми кнопками одного вида. */}
+        <nav className="host-tools" aria-label="Инструменты">
           <button
             type="button"
-            className="link"
-            title="Игроки дня и расклад по столам"
-            onClick={() => setDrawOpen(true)}
+            className="small"
+            title="Открыть табло в новом окне — перетащите его на проектор и включите полный экран"
+            onClick={() => window.open('/board', 'svoya-board', 'popup,width=1280,height=720')}
           >
-            Жеребьёвка
+            <ToolIcon name="board" />
+            Табло ↗
           </button>
-        )}
-        {!api.authError && <DayPaymentToggle />}
-        {!api.authError && (
-          <button
-            type="button"
-            className="link"
-            title="Таблица рейтинга и ключ сервисного аккаунта: файл настроек от администратора"
-            onClick={() => setSheetsOpen(true)}
-          >
-            Google Таблицы
-          </button>
-        )}
+          {!api.authError && (
+            <PlayersButton
+              current={view?.players.map((p) => p.name) ?? []}
+              gameKey={view ? `${view.gameId}:${view.phase}` : null}
+              onClick={() => setDrawOpen(true)}
+            />
+          )}
+          {!api.authError && (
+            <button
+              type="button"
+              className="small"
+              title="Таблица рейтинга и ключ сервисного аккаунта: файл настроек от администратора"
+              onClick={() => setSheetsOpen(true)}
+            >
+              <ToolIcon name="sheets" />
+              Google Таблицы
+            </button>
+          )}
+        </nav>
         <ConnectionBadge status={api.status} rtt={rtt} />
       </header>
       {!api.authError && <UpdateBanner update={update} />}
@@ -105,5 +109,25 @@ export function HostPage() {
         </div>
       )}
     </main>
+  );
+}
+
+/** Значки инструментов шапки: 16 px, цвет текста кнопки. */
+function ToolIcon({ name }: { name: 'board' | 'sheets' }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      {name === 'board' && (
+        <>
+          <rect x="3" y="4" width="18" height="12" rx="2" />
+          <path d="M8 20h8M12 16v4" />
+        </>
+      )}
+      {name === 'sheets' && (
+        <>
+          <rect x="4" y="3" width="16" height="18" rx="2" />
+          <path d="M4 9h16M4 15h16M10 9v12" />
+        </>
+      )}
+    </svg>
   );
 }

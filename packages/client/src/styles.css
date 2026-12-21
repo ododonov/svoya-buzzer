@@ -44,10 +44,13 @@ body {
   flex-direction: column;
   gap: 16px;
 }
+/* Шапка пульта — всегда одна строка: название, версия, название боя (сжимается с многоточием),
+   справа инструменты одной группой и точка связи. */
 .host-top {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
+  min-width: 0;
 }
 .host-top h1 {
   margin: 0;
@@ -55,11 +58,45 @@ body {
   white-space: nowrap;
 }
 .host-title {
+  flex: 1;
+  min-width: 0;
   color: #6b6b6b;
-  margin-right: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.host-top .board-open {
-  margin-left: auto;
+.host-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.conn-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #a8a29e;
+}
+.conn-open .conn-dot {
+  background: #16a34a;
+}
+.conn-open.conn-slow .conn-dot {
+  background: #f59e0b;
+}
+.conn-closed {
+  color: #b91c1c;
+}
+.conn-closed .conn-dot {
+  background: #dc2626;
 }
 .card-outcome {
   font-size: 14px;
@@ -76,21 +113,37 @@ body {
   color: #991b1b;
 }
 
+/* Кнопки пульта: один набор на все экраны и окна.
+   Виды: обычная (по умолчанию), .primary — основная (одна на экран или окно), .danger — опасная,
+   .link — раскрыть блок или перейти, .good/.bad — только судейство в игре.
+   Размеры: .small — 30 px (строки и таблицы), обычная — 38 px, .big — 48 px (номиналы и судейство).
+   Высота — минимальная: карточки игроков тоже кнопки и бывают выше. */
 .host button,
-.modal button {
+.modal button,
+.host a.button,
+.modal a.button {
   font: inherit;
   font-size: 15px;
-  padding: 10px 16px;
+  line-height: 1.3;
+  min-height: 38px;
+  padding: 8px 16px;
   border-radius: 10px;
   border: 1px solid #d6d3d1;
   background: #fff;
   color: #1d1d1f;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  text-decoration: none;
 }
-.host button:disabled,
-.modal button:disabled {
-  opacity: 0.4;
-  cursor: default;
+.host button:hover:not(:disabled),
+.modal button:hover:not(:disabled),
+.host a.button:hover,
+.modal a.button:hover {
+  border-color: #a8a29e;
 }
 .host button.primary,
 .modal button.primary {
@@ -98,6 +151,21 @@ body {
   border-color: #2563eb;
   color: #fff;
   font-weight: 600;
+}
+.host button.primary:hover:not(:disabled),
+.modal button.primary:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+.host button.danger,
+.modal button.danger {
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+.host button.danger:hover:not(:disabled),
+.modal button.danger:hover:not(:disabled) {
+  background: #fef2f2;
+  border-color: #f87171;
 }
 .host button.good,
 .modal button.good {
@@ -115,18 +183,63 @@ body {
 }
 .host button.big {
   font-size: 18px;
-  padding: 14px 24px;
+  min-height: 48px;
+  padding: 12px 20px;
+}
+.host button.small,
+.modal button.small,
+.host a.button.small,
+.modal a.button.small {
+  font-size: 13px;
+  line-height: 1.25;
+  min-height: 30px;
+  padding: 6px 10px;
+  border-radius: 8px;
 }
 .host button.link,
 .modal button.link {
   border: none;
   background: none;
   color: #2563eb;
-  padding: 6px 8px;
+  min-height: 0;
+  padding: 6px 4px;
   text-decoration: underline;
 }
-.host button.link.danger {
-  color: #b91c1c;
+/* Недоступная кнопка — серая, но читаемая (без полупрозрачности). */
+.host button:disabled,
+.modal button:disabled {
+  background: #f5f5f4;
+  border-color: #e7e5e4;
+  color: #a8a29e;
+  cursor: default;
+}
+.host button.link:disabled,
+.modal button.link:disabled {
+  background: none;
+  color: #a8a29e;
+}
+/* Цветные кнопки, пока недоступны, сохраняют свой оттенок — в игре видно, где «Верно», а где «Неверно». */
+.host button.primary:disabled,
+.modal button.primary:disabled {
+  background: #dbeafe;
+  border-color: #bfdbfe;
+  color: #3b82f6;
+}
+.host button.good:disabled,
+.modal button.good:disabled {
+  background: #dcfce7;
+  border-color: #bbf7d0;
+  color: #16a34a;
+}
+.host button.bad:disabled,
+.modal button.bad:disabled {
+  background: #fee2e2;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+.host button.danger:disabled,
+.modal button.danger:disabled {
+  color: #f87171;
 }
 kbd {
   font: 11px ui-monospace, monospace;
@@ -296,14 +409,42 @@ fieldset.settings-row legend {
   max-height: calc(100vh - 48px);
   overflow: auto;
 }
-.modal h2 {
+/* Окна по одному образцу: заголовок с крестиком; внизу справа «Отмена»/«Закрыть» и одна основная
+   кнопка, опасная — слева. Ширины две: обычная и широкая (.modal-wide). */
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin: 0 0 16px;
+}
+.modal h2 {
+  margin: 0;
+}
+.modal button.modal-close {
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #6b6b6b;
+  font-size: 26px;
+  line-height: 1;
+}
+.modal button.modal-close:hover {
+  background: #f5f5f4;
 }
 .modal-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  align-items: center;
   gap: 8px;
-  margin-top: 16px;
+  margin-top: 20px;
+}
+.modal-actions > .danger {
+  margin-right: auto;
 }
 .dialog-section {
   margin-bottom: 16px;
@@ -418,7 +559,9 @@ fieldset.settings-row legend {
 }
 /* Пока сети опрашиваются заново, значок крутится; кнопка недоступна, но не бледнеет. */
 .host .lobby-refresh.is-loading:disabled {
-  opacity: 1;
+  background: #fff;
+  border-color: #d6d3d1;
+  color: #1d1d1f;
   cursor: progress;
 }
 .lobby-refresh.is-loading svg {
@@ -835,15 +978,10 @@ fieldset.settings-row legend {
 .nowrap {
   white-space: nowrap;
 }
-.past-games a,
+.past-games a:not(.button),
 a.button-link {
   color: #2563eb;
   white-space: nowrap;
-}
-a.button-link {
-  align-self: center;
-  margin-right: auto;
-  padding: 10px 4px;
 }
 .recovered-banner {
   background: #fef3c7;
@@ -1132,9 +1270,6 @@ a.button-link {
   gap: 8px;
   margin-top: 16px;
 }
-.results-export a.button-link {
-  margin-right: 0;
-}
 .rated-badge {
   margin-left: 10px;
   font-size: 13px;
@@ -1228,12 +1363,74 @@ a.button-link {
 .day-payment b {
   font-size: 1.15em;
 }
-.day-payment-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  white-space: nowrap;
+.day-payment-title {
+  font-weight: 700;
+}
+/* Сбор в окне «Игроки дня»: рамка под списком, строка полей без отступов панели. */
+.day-payment-box {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid #e7e5e4;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.day-payment-box .day-payment {
+  padding: 0;
+  gap: 8px 16px;
+}
+.day-payment-box .day-payment-amount input {
+  width: 6em;
+}
+/* Переключатель: кнопка с role="switch", без рамки, с дорожкой и бегунком. */
+.modal button.switch,
+.host button.switch {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  min-height: 0;
+  padding: 2px 0;
+  gap: 10px;
+  font-weight: 600;
+}
+.modal button.switch:disabled,
+.host button.switch:disabled {
+  background: none;
+  color: #1d1d1f;
+  cursor: progress;
+}
+.switch-track {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 22px;
+  border-radius: 11px;
+  background: #d6d3d1;
+  transition: background 120ms;
+}
+.switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition: transform 120ms;
+}
+.switch[aria-checked='true'] .switch-track {
+  background: #2563eb;
+}
+.switch[aria-checked='true'] .switch-thumb {
+  transform: translateX(18px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch-track,
+  .switch-thumb {
+    transition: none;
+  }
 }
 
 /* Прошлые игры: заголовок игрового дня. */
@@ -1246,7 +1443,7 @@ a.button-link {
 .past-games-day-title {
   font-weight: 700;
 }
-.past-games-day .link {
+.past-games-day button {
   margin-left: 16px;
 }
 
@@ -1350,12 +1547,24 @@ a.button-link {
 }
 
 /* Версия программы и обновление с пульта */
-.host-top .host-version {
-  white-space: nowrap;
-  font-size: 13px;
+.host-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: none;
+}
+.host-top h1 {
+  line-height: 1.1;
+}
+.host-top button.host-version {
+  font-size: 12px;
   color: #6b6b6b;
-  padding: 4px 6px;
   text-decoration: none;
+  padding: 0;
+  min-height: 0;
+}
+.host-top button.host-version:hover {
+  text-decoration: underline;
 }
 .update-banner {
   background: #dbeafe;

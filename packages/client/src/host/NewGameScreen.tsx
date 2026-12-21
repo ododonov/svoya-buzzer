@@ -50,7 +50,7 @@ export function NewGameScreen({ api, onCancel }: { api: HostApi; onCancel?: () =
             Назад к итогам
           </button>
         )}
-        <button type="submit" className="primary big" disabled={!valid}>
+        <button type="submit" className="primary" disabled={!valid}>
           Создать игру
         </button>
       </div>

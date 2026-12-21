@@ -153,10 +153,10 @@ export function SheetsDialog({ onClose }: { onClose: () => void }) {
             {email ? (
               <p className="sheets-email">
                 <b>{email}</b>{' '}
-                <button type="button" className="link" onClick={() => void navigator.clipboard?.writeText(email)}>
+                <button type="button" className="small" onClick={() => void navigator.clipboard?.writeText(email)}>
                   Скопировать
                 </button>
-                <button type="button" className="link danger" onClick={() => setKey(null)}>
+                <button type="button" className="small danger" onClick={() => setKey(null)}>
                   Удалить ключ
                 </button>
               </p>
@@ -248,6 +248,7 @@ export function RatingExportButton({
   return (
     <button
       type="button"
+      className="small"
       disabled={ids.length === 0 || !rated || busy}
       title={rated ? undefined : 'В таблицу рейтинга выгружаются только рейтинговые игры'}
       onClick={() => void run()}

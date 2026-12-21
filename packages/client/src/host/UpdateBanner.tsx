@@ -100,7 +100,7 @@ export function VersionBadge({ update }: { update: UpdateApi }) {
           .finally(() => setChecking(false));
       }}
     >
-      {checking ? 'проверяем…' : `версия ${s.current}`}
+      {checking ? 'проверяем…' : s.current}
     </button>
   );
 }

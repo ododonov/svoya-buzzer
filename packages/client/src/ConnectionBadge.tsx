@@ -7,12 +7,17 @@ const LABEL: Record<ConnectionStatus, string> = {
   closed: 'Нет связи',
 };
 
+/**
+ * Связь пульта с сервером. На связи — только точка (пинг во всплывающей подсказке),
+ * чтобы не занимать шапку; без связи — точка с подписью, чтобы это нельзя было не заметить.
+ */
 export function ConnectionBadge({ status, rtt }: { status: ConnectionStatus; rtt: number | null }) {
   const slow = rtt !== null && rtt > CLOCK_SYNC.highRttWarnMs;
+  const title = status === 'open' && rtt !== null ? `${LABEL[status]} · пинг ${rtt.toFixed(1)} мс` : LABEL[status];
   return (
-    <div className={`badge badge-${status}${slow ? ' badge-slow' : ''}`}>
-      {LABEL[status]}
-      {status === 'open' && rtt !== null && <span> · пинг {rtt.toFixed(1)} мс</span>}
-    </div>
+    <span className={`conn conn-${status}${slow ? ' conn-slow' : ''}`} title={title} role="status" aria-label={title}>
+      <span className="conn-dot" aria-hidden="true" />
+      {status !== 'open' && <span>{LABEL[status]}</span>}
+    </span>
   );
 }

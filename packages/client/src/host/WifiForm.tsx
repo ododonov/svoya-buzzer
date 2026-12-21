@@ -93,11 +93,11 @@ export function WifiForm({
       </label>
       {tooShort && <p className="wifi-error">Пароль Wi-Fi — не короче 8 символов</p>}
       <div className="wifi-actions">
-        <button type="submit" className="primary" disabled={!valid || unchanged}>
+        <button type="submit" disabled={!valid || unchanged}>
           Сгенерировать QR
         </button>
         {current && (
-          <button type="button" className="link" onClick={onClear}>
+          <button type="button" onClick={onClear}>
             Убрать QR сети
           </button>
         )}

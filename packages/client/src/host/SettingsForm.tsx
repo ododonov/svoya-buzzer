@@ -1,5 +1,5 @@
 import { GameSettingsSchema, valueButtons, type GameSettings, type PenaltyMode } from '@svoya/shared';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 const PENALTY_OPTIONS: { value: PenaltyMode; label: string; hint: string }[] = [
   { value: 'full', label: 'Полные', hint: '−номинал' },
@@ -181,14 +181,25 @@ export function Modal({
   /** Широкое окно (жеребьёвка). */
   wide?: boolean;
 }) {
+  // Esc закрывает любое окно, где бы ни был фокус (раньше — только если фокус внутри окна).
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
-    >
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={wide ? 'modal modal-wide' : 'modal'} role="dialog" aria-modal="true" aria-label={title}>
-        <h2>{title}</h2>
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <button type="button" className="modal-close" aria-label="Закрыть" title="Закрыть (Esc)" onClick={onClose}>
+            ×
+          </button>
+        </div>
         {children}
       </div>
     </div>

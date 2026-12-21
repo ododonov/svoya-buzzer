@@ -52,10 +52,10 @@ export function PlayerDialog({
               onChange={(e) => setDelta(e.target.value)}
               autoFocus
             />
-            <button type="button" className="good" disabled={!amountOk} onClick={() => adjust(1)}>
+            <button type="button" disabled={!amountOk} onClick={() => adjust(1)}>
               + Добавить
             </button>
-            <button type="button" className="bad" disabled={!amountOk} onClick={() => adjust(-1)}>
+            <button type="button" disabled={!amountOk} onClick={() => adjust(-1)}>
               − Вычесть
             </button>
           </div>
@@ -94,7 +94,7 @@ export function PlayerDialog({
         {canKick && (
           <button
             type="button"
-            className="bad"
+            className="danger"
             onClick={() => {
               if (window.confirm(`Удалить игрока «${player.name}» из игры?`)) {
                 api.send({ type: 'kickPlayer', playerId: player.id });

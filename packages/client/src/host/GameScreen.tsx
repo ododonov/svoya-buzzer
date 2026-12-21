@@ -57,7 +57,8 @@ export function GameScreen({ api, view }: { api: HostApi; view: HostView }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keyState.current;
-      if (k.modalOpen) return;
+      // Любое открытое окно (и свои, и жеребьёвка с таблицами из шапки) отключает горячие клавиши.
+      if (k.modalOpen || document.querySelector('.modal')) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
       if (e.ctrlKey && (e.key === 'z' || e.key === 'я' || e.code === 'KeyZ')) {
@@ -203,7 +204,7 @@ export function GameScreen({ api, view }: { api: HostApi; view: HostView }) {
             <button
               key={v}
               type="button"
-              className={`value${question?.value === v ? ' value-active' : ''}`}
+              className={`value big${question?.value === v ? ' value-active' : ''}`}
               title={inQuestion ? 'Исправить номинал текущего вопроса' : 'Открыть вопрос с этим номиналом'}
               disabled={!can.value}
               onClick={() => api.send({ type: 'setValue', value: v })}
@@ -227,37 +228,37 @@ export function GameScreen({ api, view }: { api: HostApi; view: HostView }) {
         <div className="actions-main">
           <button
             type="button"
-            className="primary"
+            className="primary big"
             disabled={!can.countdown}
             onClick={() => api.send({ type: 'startCountdown' })}
           >
             Начать отсчёт <kbd>Пробел</kbd>
           </button>
-          <button type="button" className="good" disabled={!can.judge} onClick={() => judge('correct')}>
+          <button type="button" className="good big" disabled={!can.judge} onClick={() => judge('correct')}>
             Верно <kbd>Enter</kbd>
           </button>
-          <button type="button" className="bad" disabled={!can.judge} onClick={() => judge('wrong')}>
+          <button type="button" className="bad big" disabled={!can.judge} onClick={() => judge('wrong')}>
             Неверно{can.judge && penalty > 0 ? ` −${penalty}` : ''}{' '}
             <kbd>⌫</kbd>
           </button>
-          <button type="button" disabled={!can.judge} onClick={() => judge('void')}>
+          <button type="button" className="big" disabled={!can.judge} onClick={() => judge('void')}>
             Без очков
           </button>
-          <button type="button" disabled={!can.close} onClick={() => api.send({ type: 'closeQuestion' })}>
+          <button type="button" className="big" disabled={!can.close} onClick={() => api.send({ type: 'closeQuestion' })}>
             Закрыть вопрос
           </button>
-          <button type="button" disabled={!can.undo} onClick={() => api.send({ type: 'undo' })}>
+          <button type="button" className="big" disabled={!can.undo} onClick={() => api.send({ type: 'undo' })}>
             Отменить <kbd>Ctrl+Z</kbd>
           </button>
         </div>
 
         <div className="actions-side">
-          <button type="button" className="link" disabled={!can.between} onClick={() => setSettingsOpen(true)}>
+          <button type="button" disabled={!can.between} onClick={() => setSettingsOpen(true)}>
             Настройки
           </button>
           <button
             type="button"
-            className="link danger"
+            className="danger"
             disabled={!can.between}
             onClick={() => window.confirm('Завершить игру и зафиксировать итоги?') && api.send({ type: 'finishGame' })}
           >
