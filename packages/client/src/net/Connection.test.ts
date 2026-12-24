@@ -66,6 +66,8 @@ describe('Connection', () => {
     // Пауза перед повтором 0,5 с, затем новое соединение и повторный вход с тем же токеном.
     await until(() => opens === 2);
     expect(statuses.slice(-2)).toEqual(['connecting', 'open']);
+    // Клиент уже открыл соединение, но до сервера повторный вход доходит чуть позже.
+    await until(() => received.filter((m) => m.type === 'join').length >= 2);
     const joins = received.filter((m) => m.type === 'join');
     expect(joins).toHaveLength(2);
     expect(joins[1]).toMatchObject({ name: 'Аня', token: 'a'.repeat(32) });
