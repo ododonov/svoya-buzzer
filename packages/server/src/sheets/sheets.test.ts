@@ -22,6 +22,15 @@ const RATING_SHEETS = RATING_TEMPLATE.sheets;
 /** Листы прежней таблицы игрового дня — по ним узнаётся перепутанная ссылка. */
 const DAY_SHEETS = ['День', 'Регистрация', 'Жеребьёвка', 'Ручной ввод', 'Экспорт приложения', 'Итоги дня'];
 
+/** Запрос внутри batchUpdate. */
+interface Request {
+  deleteDimension?: { range: object };
+  appendCells?: {
+    sheetId: number;
+    rows: { values: { userEnteredValue: Record<string, unknown>; userEnteredFormat?: object }[] }[];
+  };
+}
+
 /** Заглушка Google: таблица рейтинга, лист данных «Импорт» (id 2). */
 class FakeGoogle {
   titles: readonly string[] = RATING_SHEETS;
@@ -76,8 +85,8 @@ beforeEach(() => {
   storage = new Storage(':memory:');
   google = new FakeGoogle();
   exporter = new SheetsExporter(storage, google.fetch);
-  finishGame(G1, 'Бой 1', true, 1000);
-  finishGame(G2, 'Бой 2', false, 2000);
+  finishGame(G1, 'Бой 1', true, new Date(1970, 0, 1, 12).getTime());
+  finishGame(G2, 'Бой 2', false, new Date(1970, 0, 1, 13).getTime());
 });
 afterEach(() => storage.close());
 
@@ -120,26 +129,38 @@ describe('выгрузка', () => {
   it('дописывает строки игры на лист данных эталонной таблицы', async () => {
     const r = await exporter.export([G1]);
     expect(r).toEqual({ games: 1, rows: 2, skipped: 0, sheet: 'Импорт' });
-    const appended = google.of('POST', ':append')[0]!;
-    expect(decodeURIComponent(appended.url)).toContain("'Импорт'!A1");
-    expect(appended.body).toEqual({
-      values: [
-        [G1, expect.stringMatching(/^\d{4}-\d\d-\d\d$/), 'Бой 1', 2, 1, 'Аня', 300, 300],
-        [G1, expect.any(String), 'Бой 1', 2, 2, "'=Борис", -100, -100],
-      ],
-    });
+    const { requests } = google.of('POST', ':batchUpdate')[0]!.body as { requests: Request[] };
+    expect(requests).toHaveLength(1);
+    const { sheetId, rows } = requests[0]!.appendCells!;
+    expect(sheetId).toBe(2);
+    expect(rows.map((x) => x.values.map((c) => Object.values(c.userEnteredValue)[0]))).toEqual([
+      [G1, 25_569, 'Бой 1', 2, 1, 'Аня', 300, 300],
+      [G1, 25_569, 'Бой 1', 2, 2, '=Борис', -100, -100],
+    ]);
+    // Дата — датой, а имя, похожее на формулу, — текстом.
+    expect(rows[1]!.values[1]!.userEnteredFormat).toEqual({ numberFormat: { type: 'DATE', pattern: 'yyyy-mm-dd' } });
+    expect(rows[1]!.values[5]!.userEnteredValue).toEqual({ stringValue: '=Борис' });
     expect(storage.listFinished(10, 0, exporter.ratingSheetId()).find((g) => g.id === G1)?.exported).toBe(true);
     expect(storage.listFinished(10, 0, null).find((g) => g.id === G1)?.exported).toBe(false);
+  });
+
+  it('строки не вставляются: вставка на пустом листе сдвигает формулы таблицы', async () => {
+    await exporter.export([G1]);
+    expect(JSON.stringify(google.calls)).not.toMatch(/INSERT_ROWS|insertDimension|insertRange/);
   });
 
   it('повторная выгрузка заменяет строки игры, а не дублирует', async () => {
     google.column = [G2, G1, G1, G2, G1];
     await exporter.export([G1]);
-    const del = google.of('POST', ':batchUpdate')[0]!.body as { requests: { deleteDimension: { range: object } }[] };
-    expect(del.requests.map((r) => r.deleteDimension.range)).toEqual([
+    // Удаление и дозапись — одним запросом.
+    expect(google.of('POST', ':batchUpdate')).toHaveLength(1);
+    const { requests } = google.of('POST', ':batchUpdate')[0]!.body as { requests: Request[] };
+    expect(requests.slice(0, 2).map((r) => r.deleteDimension!.range)).toEqual([
       { sheetId: 2, dimension: 'ROWS', startIndex: 5, endIndex: 6 },
       { sheetId: 2, dimension: 'ROWS', startIndex: 2, endIndex: 4 },
     ]);
+    expect(requests[2]!.appendCells!.rows).toHaveLength(2);
+    expect(requests).toHaveLength(3);
   });
 
   it('в общую таблицу уходят только рейтинговые игры', async () => {

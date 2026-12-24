@@ -221,14 +221,21 @@ export class SheetsExporter {
     const replace = new Set(ids);
     // Строка 1 — заголовок, её не трогаем, даже если в ней вдруг окажется game_id.
     const stale = column.flatMap((v, i) => (i > 0 && replace.has(v) ? [i] : []));
-    await client.deleteRows(ref.spreadsheetId, sheetId, stale);
-    if (rows.length > 0) {
-      await client.append(
-        ref.spreadsheetId,
-        title,
-        rows.map((r) => [r.gameId, localDate(r.finishedAt), r.title, r.players, r.place, r.name, r.score, r.plusScore]),
-      );
-    }
+    await client.replaceRows(
+      ref.spreadsheetId,
+      sheetId,
+      stale,
+      rows.map((r) => [
+        r.gameId,
+        { date: localDate(r.finishedAt) },
+        r.title,
+        r.players,
+        r.place,
+        r.name,
+        r.score,
+        r.plusScore,
+      ]),
+    );
     this.storage.markExported(ids, ref.spreadsheetId);
     return { games: ids.length, rows: rows.length, skipped, sheet: title };
   }

@@ -51,7 +51,8 @@ const API = 'https://sheets.googleapis.com/v4/spreadsheets';
 
 const b64url = (s: string | Buffer) => Buffer.from(s).toString('base64url');
 
-type Cell = string | number;
+/** Значение ячейки; дата — «ГГГГ-ММ-ДД». */
+export type Cell = string | number | { date: string };
 
 export class SheetsClient {
   private token: { value: string; expires: number } | null = null;
@@ -167,34 +168,40 @@ export class SheetsClient {
     return r.values?.[0] ?? [];
   }
 
-  /** Удалить строки листа (номера с нуля). */
-  async deleteRows(spreadsheetId: string, sheetId: number, rows: readonly number[]): Promise<void> {
-    if (rows.length === 0) return;
+  /**
+   * Заменить строки листа: удалить указанные (номера с нуля) и дописать новые после последней
+   * заполненной — одним запросом, поэтому сбой связи не оставит лист без старых строк.
+   * Именно appendCells, а не вставка строк: вставка под заголовком пустого листа сдвигает
+   * формулы таблицы ('Импорт'!A2:H → A50:H), и рейтинг перестаёт видеть выгруженные игры.
+   */
+  async replaceRows(
+    spreadsheetId: string,
+    sheetId: number,
+    stale: readonly number[],
+    rows: readonly (readonly Cell[])[],
+  ): Promise<void> {
     // Снизу вверх, чтобы номера ещё не удалённых строк не сдвигались; подряд идущие — одним диапазоном.
-    const desc = [...new Set(rows)].sort((a, b) => b - a);
+    const desc = [...new Set(stale)].sort((a, b) => b - a);
     const ranges: { start: number; end: number }[] = [];
     for (const r of desc) {
       const last = ranges.at(-1);
       if (last && last.start === r + 1) last.start = r;
       else ranges.push({ start: r, end: r + 1 });
     }
-    await this.api(`${spreadsheetId}:batchUpdate`, {
-      method: 'POST',
-      body: JSON.stringify({
-        requests: ranges.map((g) => ({
-          deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: g.start, endIndex: g.end } },
-        })),
-      }),
-    });
-  }
-
-  /** Дописать строки после последней заполненной. */
-  async append(spreadsheetId: string, title: string, rows: Cell[][]): Promise<void> {
-    await this.api(
-      `${spreadsheetId}/values/${encodeURIComponent(`${quote(title)}!A1`)}:append` +
-        '?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS',
-      { method: 'POST', body: JSON.stringify({ values: rows.map((r) => r.map(cell)) }) },
-    );
+    const requests: object[] = ranges.map((g) => ({
+      deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: g.start, endIndex: g.end } },
+    }));
+    if (rows.length > 0) {
+      requests.push({
+        appendCells: {
+          sheetId,
+          rows: rows.map((r) => ({ values: r.map(cellData) })),
+          fields: 'userEnteredValue,userEnteredFormat.numberFormat',
+        },
+      });
+    }
+    if (requests.length === 0) return;
+    await this.api(`${spreadsheetId}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) });
   }
 }
 
@@ -203,10 +210,14 @@ function quote(title: string): string {
   return `'${title.replace(/'/g, "''")}'`;
 }
 
-/**
- * Значения пишутся как если бы их ввели руками (USER_ENTERED) — так дата «2026-12-07»
- * становится датой. Текст, похожий на формулу (имя «=Вася» или «+7»), защищается апострофом.
- */
-function cell(v: Cell): Cell {
-  return typeof v === 'string' && /^[=+\-@']/.test(v) ? `'${v}` : v;
+/** Ячейка для Sheets API: текст остаётся текстом (имя «=Вася» не станет формулой), дата — датой. */
+function cellData(v: Cell): object {
+  if (typeof v === 'number') return { userEnteredValue: { numberValue: v } };
+  if (typeof v === 'string') return { userEnteredValue: { stringValue: v } };
+  // Дата в таблицах — число дней от 30.12.1899.
+  const serial = Date.parse(`${v.date}T00:00:00Z`) / 86_400_000 + 25_569;
+  return {
+    userEnteredValue: { numberValue: serial },
+    userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'yyyy-mm-dd' } },
+  };
 }
