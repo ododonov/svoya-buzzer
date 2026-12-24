@@ -92,6 +92,12 @@ export const DRAW_MODES: Record<DrawMode, { title: string; hint: string; elo: bo
 /** Эло игрока без рейтинга (как старт в таблице рейтинга). */
 export const DEFAULT_ELO = 1000;
 
+/**
+ * Эло для показа — целым числом, как в таблице рейтинга (формат ячеек «0»: половина — вверх).
+ * Жеребьёвка считает по точному значению: таблица тоже сортирует по нему.
+ */
+export const formatElo = (elo: number): string => String(Math.round(elo));
+
 export interface DrawInput {
   /** Участники жеребьёвки по порядку регистрации (выбывшие уже исключены). */
   names: readonly string[];

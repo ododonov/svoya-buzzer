@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { battlePoints, dayStats, drawTables, uniqueNames, type DayResult, type DrawInput } from './day';
+import { battlePoints, dayStats, drawTables, formatElo, uniqueNames, type DayResult, type DrawInput } from './day';
 
 const game = (id: string, rows: [string, number, number][]): DayResult[] =>
   rows.map(([name, place, plusScore]) => ({
@@ -103,6 +103,17 @@ describe('жеребьёвка', () => {
 
   it('меньше двух игроков — жеребьёвки нет', () => {
     expect(drawTables({ ...base, names: ['A'] })).toEqual([]);
+  });
+
+  it('Эло показывается целым, как в таблице рейтинга', () => {
+    // Значения и вид — из листа «Рейтинг Эло».
+    expect([1048.3335493668587, 1046.980851965372, 1016.9373354921742, 1000].map(formatElo)).toEqual([
+      '1048',
+      '1047',
+      '1017',
+      '1000',
+    ]);
+    expect(formatElo(1000.5)).toBe('1001');
   });
 
   it('состав без повторов', () => {

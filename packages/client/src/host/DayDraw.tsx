@@ -2,6 +2,7 @@ import {
   dayStats,
   DRAW_MODES,
   drawTables,
+  formatElo,
   matchName,
   nameKey,
   uniqueNames,
@@ -227,7 +228,7 @@ export function DrawDialog({ current, onClose }: { current: readonly string[]; o
                     return (
                       <tr key={n} className={out ? 'is-out' : undefined}>
                         <td>{n}</td>
-                        {eloReady && <td className={elo === null ? 'muted' : undefined}>{elo ?? 'новый'}</td>}
+                        {eloReady && <td className={elo === null ? 'muted' : undefined}>{elo === null ? 'новый' : formatElo(elo)}</td>}
                         <td>{s?.games ?? 0}</td>
                         <td>{s ? fmt(s.points) : '—'}</td>
                         <td>
@@ -306,7 +307,7 @@ export function DrawDialog({ current, onClose }: { current: readonly string[]; o
                           <li key={s.name}>
                             <span className="draw-name">{s.name}</span>
                             <span className="muted small">
-                              {eloReady && `Эло ${s.elo ?? 'новый'} · `}
+                              {eloReady && `Эло ${s.elo === null ? 'новый' : formatElo(s.elo)} · `}
                               {s.games > 0 ? `очки ${fmt(s.points)}` : 'ещё не играл'}
                             </span>
                             {s.met.length > 0 && (
