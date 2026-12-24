@@ -938,6 +938,15 @@ fieldset.settings-row legend {
 .past-games tr.is-selected td {
   background: #eff6ff;
 }
+/* Игры игрока под курсором: строка серая, он сам в ней — чуть темнее. Размеры не меняются, чтобы строки не прыгали. */
+.past-games tr.is-played td {
+  background: #f5f5f4;
+}
+.past-games-player.is-hovered {
+  border-radius: 4px;
+  background: #e7e5e4;
+  box-shadow: 0 0 0 3px #e7e5e4;
+}
 .past-games-pager {
   display: flex;
   align-items: center;

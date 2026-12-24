@@ -1,3 +1,4 @@
+import { nameKey } from '@svoya/shared';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { hostPost, saveBlob } from './api';
 import { RatingExportButton } from './Sheets';
@@ -57,6 +58,7 @@ function games(n: number, one = 'игру'): string {
 /**
  * Прошлые игры (F12): по 20 на странице, итоги всех игроков, выделение флажками
  * (в том числе всех игр сразу), выгрузка выделенных в CSV и удаление после подтверждения.
+ * Наведение на игрока подсвечивает все его игры на странице.
  */
 export function PastGames() {
   const [data, setData] = useState<GamesPage | null>(null);
@@ -71,6 +73,8 @@ export function PastGames() {
   /** Рейтинговые среди всех выделенных (в том числе на других страницах), по данным сервера. */
   const [ratedSelected, setRatedSelected] = useState(false);
   const pageCheckbox = useRef<HTMLInputElement>(null);
+  /** Игрок под курсором (ключ имени): его игры на странице подсвечены. */
+  const [hovered, setHovered] = useState<string | null>(null);
 
   const load = useCallback((p: number) => {
     fetch(`/api/games?limit=${PAGE_SIZE}&offset=${p * PAGE_SIZE}`)
@@ -248,10 +252,12 @@ export function PastGames() {
                     onDownload={() => void download(day.ids)}
                   />
                 );
+                const played = hovered !== null && g.results.some((r) => nameKey(r.name) === hovered);
+                const rowClass = [selected.has(g.id) && 'is-selected', played && 'is-played'].filter(Boolean).join(' ');
                 return (
                   <Fragment key={g.id}>
                     {dayHead}
-                    <tr className={selected.has(g.id) ? 'is-selected' : undefined}>
+                    <tr className={rowClass || undefined}>
                       <td className="past-games-check">
                         <input
                           type="checkbox"
@@ -273,7 +279,17 @@ export function PastGames() {
                           : g.results.map((r, i) => (
                               <Fragment key={i}>
                                 {i > 0 && <span className="past-games-sep"> · </span>}
-                                <span className={r.place === 1 ? 'past-games-player winner' : 'past-games-player'}>
+                                <span
+                                  className={[
+                                    'past-games-player',
+                                    r.place === 1 && 'winner',
+                                    nameKey(r.name) === hovered && 'is-hovered',
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' ')}
+                                  onMouseEnter={() => setHovered(nameKey(r.name))}
+                                  onMouseLeave={() => setHovered(null)}
+                                >
                                   {r.name} {r.score} <span className="muted">({r.plusScore})</span>
                                 </span>
                               </Fragment>
