@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Буквы «СИ» — линиями одной толщины со скруглёнными концами, чтобы не зависеть от шрифтов. -->
+  <rect width="32" height="32" rx="7" fill="#1d4ed8"/>
+  <g fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13.68 12A4.6 4.6 0 0 0 5.1 14.3v3.4A4.6 4.6 0 0 0 13.68 20"/>
+    <path d="M19.3 9.7v12.6L26.9 9.7v12.6"/>
+  </g>
+</svg>
