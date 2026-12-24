@@ -24,8 +24,14 @@ export interface SheetsConfig {
   serviceEmail: string | null;
 }
 
-/** Проверка таблицы рейтинга по сохранённой ссылке; null — ссылка не задана. */
-export type SheetsCheck = { ok: boolean; message: string } | null;
+/** Проверка таблицы рейтинга по сохранённым настройкам; null — нет ссылки или ключа. */
+export type SheetsCheck = {
+  ok: boolean;
+  message: string;
+  /** Название таблицы в Google; null — прочитать не удалось. */
+  title: string | null;
+  problem: 'offline' | 'key' | 'api' | 'access' | 'notFound' | 'structure' | 'other' | null;
+} | null;
 
 export interface SheetsExportResult {
   games: number;

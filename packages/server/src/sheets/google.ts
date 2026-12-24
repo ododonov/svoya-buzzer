@@ -14,11 +14,15 @@ export interface ServiceKey {
   token_uri?: string;
 }
 
+/** Чем закончилась неудача — по этому окно настроек выбирает заголовок и подсказку. */
+export type SheetsProblem = 'offline' | 'key' | 'api' | 'access' | 'notFound' | 'structure' | 'other';
+
 /** Ошибка для ведущего: текст сразу показывается на пульте. */
 export class SheetsError extends Error {
   constructor(
     message: string,
     readonly status = 502,
+    readonly problem: SheetsProblem = 'other',
   ) {
     super(message);
   }
@@ -44,6 +48,11 @@ export interface SheetRef {
 export function parseSheetUrl(url: string): SheetRef | null {
   const m = /\/spreadsheets\/d\/([a-zA-Z0-9_-]{20,})/.exec(url.trim());
   return m ? { spreadsheetId: m[1]! } : null;
+}
+
+export interface SheetMeta {
+  title: string;
+  sheets: { sheetId: number; title: string }[];
 }
 
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
@@ -79,7 +88,7 @@ export class SheetsClient {
     try {
       signature = createSign('RSA-SHA256').update(unsigned).sign(this.key.private_key, 'base64url');
     } catch {
-      throw new SheetsError('Ключ сервисного аккаунта повреждён — загрузите JSON-ключ заново.', 400);
+      throw new SheetsError('Ключ сервисного аккаунта повреждён — загрузите JSON-ключ заново.', 400, 'key');
     }
     const res = await this.call(aud, {
       method: 'POST',
@@ -94,6 +103,8 @@ export class SheetsClient {
       throw new SheetsError(
         `Google не принял ключ сервисного аккаунта (${body.error ?? res.status}). ` +
           'Проверьте, что ключ не удалён в Google Cloud, и что время на ноутбуке верное.',
+        502,
+        'key',
       );
     }
     this.token = { value: body.access_token, expires: this.now() + (body.expires_in ?? 3600) * 1000 };
@@ -104,7 +115,7 @@ export class SheetsClient {
     try {
       return await this.fetchFn(url, { ...init, signal: AbortSignal.timeout(20_000) });
     } catch {
-      throw new SheetsError('Нет связи с Google. Проверьте, что ноутбук подключён к интернету.');
+      throw new SheetsError('Нет связи с Google. Проверьте, что ноутбук подключён к интернету.', 502, 'offline');
     }
   }
 
@@ -119,21 +130,22 @@ export class SheetsClient {
     if (res.ok) return body;
     const msg = body.error?.message ?? '';
     if (res.status === 403 && /has not been used|is disabled|SERVICE_DISABLED/i.test(msg + (body.error?.status ?? ''))) {
-      throw new SheetsError('В проекте Google Cloud не включён Google Sheets API — включите его и повторите.');
+      throw new SheetsError('В проекте Google Cloud не включён Google Sheets API — включите его и повторите.', 502, 'api');
     }
     if (res.status === 403) {
-      throw new SheetsError(`Нет доступа к таблице. Откройте её для ${this.email} с правом редактора.`);
+      throw new SheetsError(`Нет доступа к таблице. Откройте её для ${this.email} с правом редактора.`, 502, 'access');
     }
-    if (res.status === 404) throw new SheetsError('Таблица не найдена — проверьте ссылку.');
+    if (res.status === 404) throw new SheetsError('Таблица не найдена — проверьте ссылку.', 502, 'notFound');
     throw new SheetsError(`Google ответил ошибкой ${res.status}${msg ? `: ${msg}` : ''}`);
   }
 
-  /** Листы таблицы: id и названия. */
-  async sheets(spreadsheetId: string): Promise<{ sheetId: number; title: string }[]> {
-    const meta = await this.api<{ sheets?: { properties: { sheetId: number; title: string } }[] }>(
-      `${spreadsheetId}?fields=sheets.properties(sheetId,title)`,
-    );
-    return (meta.sheets ?? []).map((s) => s.properties);
+  /** Название таблицы и её листы (id и названия). */
+  async meta(spreadsheetId: string): Promise<SheetMeta> {
+    const meta = await this.api<{
+      properties?: { title?: string };
+      sheets?: { properties: { sheetId: number; title: string } }[];
+    }>(`${spreadsheetId}?fields=properties.title,sheets.properties(sheetId,title)`);
+    return { title: meta.properties?.title ?? '', sheets: (meta.sheets ?? []).map((s) => s.properties) };
   }
 
   /** Первая строка листа (заголовок) как текст ячеек. */

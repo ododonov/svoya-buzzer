@@ -43,16 +43,18 @@ class FakeGoogle {
   eloRows: unknown[][] = [['Игрок', 'Эло'], ['Иван Балашов', 1080], ['Наргиз Хусаинова', '1012'], ['', ''], ['Без Эло', '']];
   calls: { method: string; url: string; body: unknown }[] = [];
   status = 200;
+  offline = false;
 
   fetch: FetchFn = async (input, init) => {
     const url = String(input);
     const body = typeof init?.body === 'string' && url.includes('sheets.googleapis') ? JSON.parse(init.body) : init?.body;
     this.calls.push({ method: init?.method ?? 'GET', url, body });
     const res = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
+    if (this.offline) throw new TypeError('fetch failed');
     if (url.includes('oauth2')) return res(200, { access_token: 'tok', expires_in: 3600 });
     if (this.status !== 200) return res(this.status, { error: { message: 'denied' } });
-    if (url.includes('?fields=sheets'))
-      return res(200, { sheets: this.titles.map((title, i) => ({ properties: { sheetId: i, title } })) });
+    if (url.includes('?fields=properties.title'))
+      return res(200, { properties: { title: 'Рейтинг клуба' }, sheets: this.titles.map((title, i) => ({ properties: { sheetId: i, title } })) });
     if (decodeURIComponent(url).includes('!1:1')) return res(200, this.header.length ? { values: [this.header] } : {});
     if (decodeURIComponent(url).includes("'Бои'!K1:K")) return res(200, { values: [this.ratingPlayers] });
     if (decodeURIComponent(url).includes("'Рейтинг Эло'!C3:D")) return res(200, { values: this.eloRows });
@@ -213,14 +215,41 @@ describe('структура таблиц', () => {
   });
 
   it('проверка из окна настроек сообщает результат', async () => {
-    expect(await exporter.check()).toMatchObject({ ok: true });
+    expect(await exporter.check()).toMatchObject({ ok: true, title: 'Рейтинг клуба', problem: null });
+    expect(writes()).toHaveLength(0);
     google.titles = DAY_SHEETS;
     expect(await exporter.check()).toMatchObject({
       ok: false,
+      title: 'Рейтинг клуба',
+      problem: 'structure',
       message: expect.stringMatching(/таблица игрового дня, а нужна таблица рейтинга/),
     });
-    exporter.update({ ratingUrl: '' });
+  });
+
+  it('проверка не пишет об отмене записи: записи и не было', async () => {
+    google.titles = RATING_SHEETS.filter((t) => t !== 'История');
+    expect((await exporter.check())?.message).toMatch(/нет листа «История»\.$/);
+  });
+
+  it('проверка различает причины: нет доступа, не найдена, нет интернета', async () => {
+    google.status = 403;
+    expect(await exporter.check()).toMatchObject({ ok: false, problem: 'access', title: null });
+    google.status = 404;
+    expect(await exporter.check()).toMatchObject({ ok: false, problem: 'notFound' });
+    google.offline = true;
+    expect(await exporter.check()).toMatchObject({ ok: false, problem: 'offline' });
+    // Сбой связи не портит настройки: интернет вернулся — всё снова работает.
+    google.offline = false;
+    google.status = 200;
+    expect(await exporter.check()).toMatchObject({ ok: true });
+  });
+
+  it('без ссылки или без ключа проверять нечего', async () => {
+    exporter.update({ serviceKey: null });
     expect(await exporter.check()).toBeNull();
+    exporter.update({ serviceKey: KEY, ratingUrl: '' });
+    expect(await exporter.check()).toBeNull();
+    expect(google.calls).toHaveLength(0);
   });
 });
 

@@ -78,7 +78,7 @@ export function HostPage() {
             <button
               type="button"
               className="small"
-              title="Таблица рейтинга и ключ сервисного аккаунта: файл настроек от администратора"
+              title="Связь с таблицей рейтинга и файл настроек"
               onClick={() => setSheetsOpen(true)}
             >
               <ToolIcon name="sheets" />

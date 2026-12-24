@@ -1,5 +1,14 @@
 import { localDate, type Storage } from '../storage';
-import { parseServiceKey, parseSheetUrl, SheetsClient, SheetsError, type FetchFn, type SheetRef } from './google';
+import {
+  parseServiceKey,
+  parseSheetUrl,
+  SheetsClient,
+  SheetsError,
+  type FetchFn,
+  type SheetMeta,
+  type SheetRef,
+  type SheetsProblem,
+} from './google';
 import { checkStructure, RATING_TEMPLATE } from './templates';
 
 const KEY_CONFIG = 'sheets.serviceKey';
@@ -54,6 +63,10 @@ export interface PlayerNames {
 export interface CheckResult {
   ok: boolean;
   message: string;
+  /** Название таблицы в Google; null — прочитать не удалось. */
+  title: string | null;
+  /** Вид неудачи; null — всё в порядке. */
+  problem: SheetsProblem | null;
 }
 
 /**
@@ -113,17 +126,26 @@ export class SheetsExporter {
     return this.enqueue(() => this.doExport(gameIds));
   }
 
-  /** Проверить структуру таблицы по сохранённой ссылке (для окна настроек). */
+  /** Проверить связь и структуру таблицы (для окна настроек); null — нет ссылки или ключа. Ничего не пишет. */
   check(): Promise<CheckResult | null> {
     return this.enqueue(async () => {
-      if (!this.storage.getConfig(URL_CONFIG)) return null;
+      if (!this.storage.getConfig(URL_CONFIG) || !this.key()) return null;
+      let title: string | null = null;
       try {
         const { client, ref } = this.prepare();
-        await this.validated(client, ref);
-        return { ok: true, message: `Таблица подходит: ${RATING_TEMPLATE.name}, лист «${RATING_TEMPLATE.dataSheet}».` };
+        const meta = await client.meta(ref.spreadsheetId);
+        title = meta.title || null;
+        await this.validated(client, ref, meta);
+        return {
+          ok: true,
+          message: `Таблица подходит: ${RATING_TEMPLATE.name}, лист «${RATING_TEMPLATE.dataSheet}».`,
+          title,
+          problem: null,
+        };
       } catch (e) {
         if (!(e instanceof SheetsError)) throw e;
-        return { ok: false, message: e.message };
+        // Проверка ничего не записывала — отменять нечего.
+        return { ok: false, message: e.message.replace(/ Запись отменена\.$/, ''), title, problem: e.problem };
       }
     });
   }
@@ -186,15 +208,17 @@ export class SheetsExporter {
   }
 
   /** Лист данных, если таблица совпадает с эталоном; иначе — отказ с причиной. */
-  private async validated(client: SheetsClient, ref: SheetRef) {
-    const sheets = await client.sheets(ref.spreadsheetId);
+  private async validated(client: SheetsClient, ref: SheetRef, meta?: SheetMeta) {
+    const { sheets } = meta ?? (await client.meta(ref.spreadsheetId));
     const data = sheets.find((s) => s.title.trim() === RATING_TEMPLATE.dataSheet);
     const header = data ? await client.headerRow(ref.spreadsheetId, data.title) : null;
     const problem = checkStructure(
       sheets.map((s) => s.title),
       header,
     );
-    if (problem || !data) throw new SheetsError(`${problem ?? 'Таблица не совпадает с эталоном.'} Запись отменена.`, 409);
+    if (problem || !data) {
+      throw new SheetsError(`${problem ?? 'Таблица не совпадает с эталоном.'} Запись отменена.`, 409, 'structure');
+    }
     return data;
   }
 
