@@ -42,6 +42,7 @@ npm run typecheck  # проверка типов во всех пакетах
 npm run build      # собрать фронтенд
 npm start          # сервер, раздающий собранный фронтенд, на :8080
 npm run build:exe  # release/svoya-buzzer.exe
+npm run smoke:exe  # пробный запуск собранного exe: страницы, игра, перезапуск
 ```
 
 В режиме разработки пульт — http://localhost:5173/host, экран игрока —
@@ -51,7 +52,8 @@ http://<IP ноутбука>:5173/play.
 
 Поднимите `version` во всех `package.json` (корень и `packages/*`; пульт показывает и сравнивает
 с релизом версию из `packages/server/package.json`), закоммитьте и поставьте тег `vX.Y.Z` — GitHub Actions
-прогонит проверки, соберёт exe и опубликует релиз
+прогонит проверки, соберёт exe, запустит его на пробу и опубликует релиз. Если тег не совпадает с версией
+или exe не работает, релиза не будет. Собрать и проверить exe без релиза: Actions → Release → Run workflow
 ([.github/workflows/release.yml](.github/workflows/release.yml)):
 
 ```powershell

@@ -1,6 +1,8 @@
 # Выпуск версии: на каждый тег vX.Y.Z собирается svoya-buzzer.exe и публикуется релиз.
 #   git tag v0.2.0
 #   git push origin v0.2.0
+# Перед публикацией собранный exe запускается (scripts/smoke-exe.mjs): не работает — релиза нет.
+# Запуск вручную (Actions → Release → Run workflow) делает то же самое, но без публикации.
 # Последняя версия всегда скачивается по ссылке
 #   https://github.com/<владелец>/svoya-buzzer/releases/latest/download/svoya-buzzer.exe
 name: Release
@@ -8,6 +10,7 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -36,7 +39,12 @@ jobs:
       - name: Сборка exe
         run: npm run build:exe
 
+      - name: Пробный запуск exe
+        run: npm run smoke:exe
+        timeout-minutes: 5
+
       - name: Публикация релиза
+        if: github.event_name == 'push'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
