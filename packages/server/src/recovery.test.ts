@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseServerMessage, type HostView, type PlayerView, type ServerMessage } from '@svoya/shared';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { createApp, type App } from './app';
 import { Storage } from './storage';
@@ -166,6 +166,53 @@ describe('восстановление после перезапуска сер�
     expect((await fetch(`http://${base}/api/host-token`, viaProxy)).status).toBe(403);
     expect((await fetch(`http://${base}/api/games`, viaProxy)).status).toBe(403);
     expect((await fetch(`http://${base}/api/games`)).status).toBe(200);
+  });
+});
+
+describe('итоги не записались на диск', () => {
+  it('пульт узнаёт об этом, обновление закрыто, повтор сохраняет игру с исходным временем', async () => {
+    const { app, storage, base } = await start(join(dir, 'unsaved.db'));
+    const host = client(base);
+    await host.opened;
+    host.send({ type: 'hostAuth', token: app.hostToken });
+    app.engine.createGame('Финал');
+    app.engine.join('Аня', undefined, false);
+    app.engine.join('Борис', undefined, false);
+    app.engine.startGame();
+
+    const finish = vi.spyOn(storage, 'finish').mockImplementation(() => {
+      throw new Error('database or disk is full');
+    });
+    const before = Date.now();
+    app.engine.finishGame();
+    const after = Date.now();
+    const gameId = app.engine.hostView().gameId;
+    const failed = await host.waitFor(isState((v) => v.unsaved != null));
+    expect((failed as { view: HostView }).view.unsaved).toEqual({
+      games: [{ id: gameId, title: 'Финал' }],
+      error: 'database or disk is full',
+    });
+
+    const retry = (token = app.hostToken) =>
+      fetch(`http://${base}/api/games/save-retry`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-host-token': token },
+        body: '{}',
+      });
+    expect((await retry('wrong')).status).toBe(403);
+    expect(await (await retry()).json()).toEqual({ saved: false });
+
+    // Новая игра не стирает несохранённые итоги прошлой.
+    app.engine.createGame('Следующая');
+    await new Promise((r) => setTimeout(r, 20));
+    finish.mockRestore();
+    host.inbox.length = 0;
+    expect(await (await retry()).json()).toEqual({ saved: true });
+    await host.waitFor(isState((v) => v.unsaved === null));
+    const [game] = storage.listFinished();
+    expect(game).toMatchObject({ id: gameId, title: 'Финал', players: 2 });
+    expect(game!.finishedAt).toBeGreaterThanOrEqual(before);
+    expect(game!.finishedAt).toBeLessThanOrEqual(after);
   });
 });
 

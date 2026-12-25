@@ -16,6 +16,7 @@ export function ResultsScreen({ api, view, onNewGame }: { api: HostApi; view: Ho
   const rows = standings(view);
   // Только что завершённая игра уже в истории, но учитываем её и явно — на случай задержки записи.
   const nextTitle = useNextTitle(view.title);
+  const unsaved = view.unsaved?.games.some((g) => g.id === view.gameId) ?? false;
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   return (
     <section className="panel results">
@@ -32,7 +33,9 @@ export function ResultsScreen({ api, view, onNewGame }: { api: HostApi; view: Ho
           </li>
         ))}
       </ol>
-      {view.gameId && (
+      {/* Выгрузка читает базу, поэтому до сохранения недоступна (плашка — над экраном). */}
+      {unsaved && <p className="muted">Скачать CSV и выгрузить в рейтинг можно после сохранения.</p>}
+      {view.gameId && !unsaved && (
         <div className="results-export">
           <span className="muted">Выгрузить итоги:</span>
           {view.settings.rated && <RatingExportButton ids={[view.gameId]} rated onStatus={setStatus} />}

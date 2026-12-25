@@ -251,6 +251,10 @@ export function createApp(options: AppOptions = {}): App {
       }
       if (url.pathname === '/api/update/install') {
         hostPost(req, res, z.object({}), () => {
+          // Перезапуск стёр бы итоги, которые есть только в памяти.
+          if (persistence && !persistence.saveResults()) {
+            throw new UpdateError('Итоги игры ещё не сохранены на диск. Обновить программу можно после сохранения.');
+          }
           updater.install(busy());
           json(res, 200, updater.status(busy()));
         });
@@ -387,6 +391,11 @@ export function createApp(options: AppOptions = {}): App {
         hostPost(req, res, RatedSchema, ({ ids, rated }) => json(res, 200, { changed: storage.setRated(ids, rated) }));
         return;
       }
+      // Повторить запись итогов, которые не сохранились (сервер и сам повторяет её каждые 5 с).
+      if (url.pathname === '/api/games/save-retry') {
+        hostPost(req, res, z.object({}), () => json(res, 200, { saved: persistence?.saveResults() ?? true }));
+        return;
+      }
       if (url.pathname === '/api/games/results.csv') {
         sendCsv(res, `Своя игра — все результаты ${localDate(Date.now())}.csv`, storage.exportRows());
         return;
@@ -428,7 +437,8 @@ export function createApp(options: AppOptions = {}): App {
   // ws пересылает ошибки HTTP-сервера (например, занятый порт) себе; их обрабатывает
   // тот, кто вызывает listen, — здесь только не даём им стать необработанным исключением.
   wss.on('error', () => {});
-  new Gateway(wss, engine, clock, hostToken);
+  const gateway = new Gateway(wss, engine, clock, hostToken, () => persistence?.unsaved() ?? null);
+  persistence?.onUnsavedChange(() => gateway.broadcastState());
 
   return {
     server,

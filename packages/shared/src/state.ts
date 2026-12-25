@@ -68,6 +68,14 @@ export const QuestionViewSchema = z.object({
 });
 export type QuestionView = z.infer<typeof QuestionViewSchema>;
 
+/** Итоги завершённых игр, которые не удалось записать в базу: они только в памяти сервера. */
+export const UnsavedResultsSchema = z.object({
+  games: z.array(z.object({ id: z.string(), title: z.string() })).min(1),
+  /** Причина последней неудачи. */
+  error: z.string(),
+});
+export type UnsavedResults = z.infer<typeof UnsavedResultsSchema>;
+
 /** Полный снимок для пульта ведущего. */
 export const HostViewSchema = z.object({
   role: z.literal('host'),
@@ -89,6 +97,8 @@ export const HostViewSchema = z.object({
   recovered: z.boolean(),
   /** Wi-Fi для QR-кода, если ведущий его сгенерировал (добавляет шлюз, в памяти сервера). */
   wifi: WifiSchema.nullable().optional(),
+  /** Несохранённые итоги; null — всё в базе (добавляет шлюз). */
+  unsaved: UnsavedResultsSchema.nullable().optional(),
 });
 export type HostView = z.infer<typeof HostViewSchema>;
 

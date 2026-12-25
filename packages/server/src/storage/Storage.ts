@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { PlayerResult, ScoreEvent } from '../engine';
+import { backupDatabase } from './backup';
 import { localDate } from './csv';
 
 export interface GameMeta {
@@ -52,7 +53,7 @@ export interface ExportRow {
   plusScore: number;
 }
 
-const SCHEMA = `
+const SCHEMA_V1 = `
 CREATE TABLE IF NOT EXISTS games (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
@@ -100,17 +101,69 @@ CREATE TABLE IF NOT EXISTS sheet_exports (
 `;
 
 /**
+ * Переходы между версиями схемы: шаг с индексом N переводит базу с версии N на N + 1.
+ * Версия хранится в самом файле (PRAGMA user_version). У баз программы 0.7.4 и старше она 0,
+ * а таблицы уже есть, поэтому первый шаг только создаёт недостающие.
+ *
+ * Чтобы изменить таблицы, допишите шаг в конец; выпущенные шаги не меняются.
+ */
+export const MIGRATIONS: readonly string[] = [SCHEMA_V1];
+
+export interface StorageOptions {
+  /** Папка резервных копий; без неё копии не делаются. */
+  backupDir?: string;
+  log?: (msg: string) => void;
+  /** Шаги схемы (в тестах — свои). */
+  migrations?: readonly string[];
+}
+
+/**
  * Хранилище (раздел 9): один файл SQLite. Используется встроенный node:sqlite —
  * без нативных зависимостей, что упрощает упаковку в один исполняемый файл.
  */
 export class Storage {
   private readonly db: DatabaseSync;
 
-  constructor(file: string) {
+  constructor(
+    file: string,
+    private readonly options: StorageOptions = {},
+  ) {
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
-    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;');
-    this.db.exec(SCHEMA);
+    try {
+      const migrations = options.migrations ?? MIGRATIONS;
+      const version = this.schemaVersion();
+      if (version > migrations.length) {
+        throw new Error('он создан более новой версией программы. Скачайте последнюю версию svoya-buzzer.exe');
+      }
+      this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;');
+      // Копия — до изменения схемы; в новой базе копировать ещё нечего.
+      if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1").get()) {
+        try {
+          this.backup();
+        } catch (e) {
+          options.log?.(`Не удалось сделать резервную копию: ${(e as Error).message}`);
+        }
+      }
+      for (let v = version; v < migrations.length; v++) {
+        this.tx(() => {
+          this.db.exec(migrations[v]!);
+          this.db.exec(`PRAGMA user_version = ${v + 1}`);
+        });
+      }
+    } catch (e) {
+      this.db.close();
+      throw e;
+    }
+  }
+
+  schemaVersion(): number {
+    return (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+  }
+
+  /** Резервная копия базы; возвращает путь к файлу или null, если папка копий не задана. */
+  backup(): string | null {
+    return this.options.backupDir ? backupDatabase(this.db, this.options.backupDir) : null;
   }
 
   /** Создать или обновить запись об активной игре вместе со снимком состояния (N5). */
@@ -351,7 +404,11 @@ export class Storage {
       fn();
       this.db.exec('COMMIT');
     } catch (e) {
-      this.db.exec('ROLLBACK');
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // при нехватке места SQLite откатывает сам — важна исходная ошибка
+      }
       throw e;
     }
   }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -126,6 +127,37 @@ describe('установка', () => {
 
     await u.cleanup(0);
     await expect(readFile(`${exe}.old`)).rejects.toThrow();
+  });
+
+  it('копия данных — до замены exe; если она не удалась, обновления нет', async () => {
+    const seen: string[] = [];
+    const good = new Updater({
+      version: '0.6.0',
+      exePath: exe,
+      restart: () => {},
+      fetch: fakeGithub(),
+      beforeInstall: () => void seen.push(readFileSync(exe, 'utf8')),
+    });
+    await good.check();
+    good.install(false);
+    expect((await settled(good)).state).toBe('restarting');
+    expect(seen).toEqual(['MZ old']);
+
+    await writeFile(exe, 'MZ old');
+    const bad = new Updater({
+      version: '0.6.0',
+      exePath: exe,
+      restart: () => {},
+      fetch: fakeGithub(),
+      beforeInstall: () => {
+        throw new Error('диск полон');
+      },
+    });
+    await bad.check();
+    bad.install(false);
+    expect(await settled(bad)).toMatchObject({ state: 'failed', error: expect.stringContaining('диск полон') });
+    expect(await readFile(exe, 'utf8')).toBe('MZ old');
+    await expect(readFile(`${exe}.new`)).rejects.toThrow();
   });
 
   it('во время игры — отказ', async () => {

@@ -40,6 +40,8 @@ export interface UpdaterOptions {
   exePath: string | null;
   /** Перезапуск после подмены exe: закрыть сервер, запустить новый exe, выйти. */
   restart: () => void;
+  /** Перед заменой exe: резервная копия данных. Ошибка отменяет обновление. */
+  beforeInstall?: () => void;
   fetch?: FetchFn;
   now?: () => number;
   log?: (msg: string) => void;
@@ -180,6 +182,13 @@ export class Updater {
     if ((total > 0 && received !== total) || head !== 'MZ') {
       await rm(next, { force: true });
       throw new Error('файл скачался не полностью или повреждён — попробуйте ещё раз');
+    }
+
+    try {
+      this.options.beforeInstall?.();
+    } catch (e) {
+      await rm(next, { force: true });
+      throw new Error(`не удалось сделать резервную копию игр (${(e as Error).message})`);
     }
 
     await rm(old, { force: true });

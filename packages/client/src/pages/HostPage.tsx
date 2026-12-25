@@ -8,6 +8,7 @@ import { NewGameScreen } from '../host/NewGameScreen';
 import { ResultsScreen } from '../host/ResultsScreen';
 import { SheetsDialog } from '../host/Sheets';
 import { unlockAudio } from '../host/sound';
+import { UnsavedBanner } from '../host/UnsavedBanner';
 import { UpdateBanner, useUpdate, VersionBadge } from '../host/UpdateBanner';
 import { useHost } from '../host/useHost';
 import { useRtt } from '../net/useConnection';
@@ -89,6 +90,9 @@ export function HostPage() {
         <ConnectionBadge status={api.status} rtt={rtt} />
       </header>
       {!api.authError && <UpdateBanner update={update} />}
+      {view?.unsaved && !api.authError && (
+        <UnsavedBanner api={api} unsaved={view.unsaved} compact={view.gameId !== null && view.phase !== 'finished'} />
+      )}
       {view?.recovered && (
         <div className="recovered-banner" role="status">
           Сервер был перезапущен — игра восстановлена со счётом. Вопрос, который шёл в этот момент, сброшен; телефоны

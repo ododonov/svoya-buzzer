@@ -5,6 +5,7 @@ import {
   type ClientMessage,
   type ErrorCode,
   type ServerMessage,
+  type UnsavedResults,
   type Wifi,
 } from '@svoya/shared';
 import type { WebSocket, WebSocketServer } from 'ws';
@@ -32,6 +33,8 @@ export class Gateway {
     private readonly engine: GameEngine,
     private readonly clock: Clock,
     private readonly hostToken: string,
+    /** Итоги, которые не удалось записать в базу (для пульта). */
+    private readonly unsaved: () => UnsavedResults | null = () => null,
   ) {
     engine.on((e) => this.onEngineEvent(e));
     wss.on('connection', (ws) => this.onConnection(ws));
@@ -195,7 +198,7 @@ export class Gateway {
     }
   }
 
-  private broadcastState(): void {
+  broadcastState(): void {
     const hostView = this.hostView();
     for (const [ws, conn] of this.conns) {
       if (conn.role === 'host') this.send(ws, { type: 'state', view: hostView });
@@ -214,7 +217,7 @@ export class Gateway {
   }
 
   private hostView() {
-    return { ...this.engine.hostView(), wifi: this.wifi };
+    return { ...this.engine.hostView(), wifi: this.wifi, unsaved: this.unsaved() };
   }
 
   private sendPlayerState(ws: WebSocket, playerId: string): void {

@@ -992,6 +992,31 @@ a.button-link {
   color: #2563eb;
   white-space: nowrap;
 }
+.unsaved-banner {
+  background: #fee2e2;
+  color: #991b1b;
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.unsaved-banner-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.unsaved-banner-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.unsaved-banner-row button {
+  flex-shrink: 0;
+}
+.unsaved-banner-reason {
+  font-size: 13px;
+}
 .recovered-banner {
   background: #fef3c7;
   color: #78350f;

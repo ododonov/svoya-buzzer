@@ -15,6 +15,8 @@ export interface HostApi {
   toast: HostToast | null;
   /** Пульт открыт не с ноутбука-сервера или токен не принят. */
   authError: string | null;
+  /** Короткое сообщение внизу пульта. */
+  notify(text: string): void;
   send(msg: Exclude<HostMessage, { type: 'hostAuth' }>): void;
 }
 
@@ -26,6 +28,8 @@ export function useHost(): HostApi {
   const [toast, setToast] = useState<HostToast | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const acceptAnyVersion = useRef(true);
+  /** Были ли в прошлом снимке этого соединения несохранённые итоги. */
+  const hadUnsaved = useRef(false);
 
   useEffect(
     () =>
@@ -50,6 +54,10 @@ export function useHost(): HostApi {
           const next = m.view;
           const force = acceptAnyVersion.current;
           acceptAnyVersion.current = false;
+          // Первый снимок после переподключения не считается: сервер мог перезапуститься, и тогда
+          // плашка пропадает не потому, что итоги сохранены.
+          if (!force && hadUnsaved.current && !next.unsaved) setToast({ id: Date.now(), text: 'Итоги сохранены' });
+          hadUnsaved.current = !!next.unsaved;
           setView((prev) => (!force && prev && prev.version > next.version ? prev : next));
         } else if (m.type === 'error') {
           if (m.code === 'unauthorized') setAuthError('Сервер не принял пульт. Обновите страницу.');
@@ -59,14 +67,15 @@ export function useHost(): HostApi {
     [conn],
   );
 
-  // Сообщение об ошибке скрывается само.
+  // Сообщение скрывается само.
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 4000);
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  const notify = useCallback((text: string) => setToast({ id: Date.now(), text }), []);
   const send = useCallback((msg: Exclude<HostMessage, { type: 'hostAuth' }>) => void conn.send(msg), [conn]);
 
-  return { conn, status, view, toast, authError, send };
+  return { conn, status, view, toast, authError, notify, send };
 }

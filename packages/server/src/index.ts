@@ -19,6 +19,7 @@ const port = Number(process.env.SVOYA_PORT ?? DEFAULT_PORT);
 const baseDir = packaged ? dirname(process.execPath) : process.cwd();
 const dataDir = process.env.SVOYA_DATA_DIR ?? join(baseDir, 'data');
 const dbFile = join(dataDir, 'svoya.db');
+const backupDir = join(dataDir, 'backups');
 // Фронтенд: в .exe — вшитые ресурсы, при `npm start` — сборка Vite из packages/client/dist.
 const staticSource = packaged
   ? seaStatic(sea)
@@ -36,9 +37,9 @@ process.on('uncaughtException', (e) => fatal(`Непредвиденная ош�
 
 let storage: Storage;
 try {
-  storage = new Storage(dbFile);
+  storage = new Storage(dbFile, { backupDir, log: (msg) => console.log(msg) });
 } catch (e) {
-  fatal(`Не удалось открыть файл данных ${dbFile}: ${(e as Error).message}`);
+  fatal(`Не удалось открыть файл данных ${dbFile}: ${(e as Error).message}\nРезервные копии: ${backupDir}`);
   throw e;
 }
 
@@ -50,6 +51,7 @@ const updater = new Updater({
   version: pkg.version,
   exePath: packaged ? process.execPath : null,
   restart: () => restartWithNewExe(process.execPath),
+  beforeInstall: () => void storage.backup(),
   log: (msg) => console.log(msg),
 });
 
