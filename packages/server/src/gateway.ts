@@ -2,6 +2,8 @@ import {
   HOST_ONLY_TYPES,
   MAX_BUZZ_PER_SECOND,
   parseClientMessage,
+  type BoardDay,
+  type BoardView,
   type ClientMessage,
   type ErrorCode,
   type ServerMessage,
@@ -35,6 +37,8 @@ export class Gateway {
     private readonly hostToken: string,
     /** Итоги, которые не удалось записать в базу (для пульта). */
     private readonly unsaved: () => UnsavedResults | null = () => null,
+    /** Итоги сегодняшнего дня для табло. */
+    private readonly day: () => BoardDay | null = () => null,
   ) {
     engine.on((e) => this.onEngineEvent(e));
     wss.on('connection', (ws) => this.onConnection(ws));
@@ -74,7 +78,7 @@ export class Gateway {
       case 'watch':
         if (conn.role === 'host' || conn.role === 'player') return this.error(ws, 'bad_message', 'already joined');
         this.conns.set(ws, { role: 'board', buzzTimes: [] });
-        this.send(ws, { type: 'state', view: this.engine.boardView(this.joinUrl, this.wifi) });
+        this.send(ws, { type: 'state', view: this.boardView() });
         return;
 
       case 'setJoinUrl':
@@ -207,13 +211,19 @@ export class Gateway {
     this.broadcastBoards();
   }
 
-  private broadcastBoards(): void {
-    let view: ReturnType<GameEngine['boardView']> | null = null;
+  broadcastBoards(): void {
+    let view: BoardView | null = null;
     for (const [ws, conn] of this.conns) {
       if (conn.role !== 'board') continue;
-      view ??= this.engine.boardView(this.joinUrl, this.wifi);
+      view ??= this.boardView();
       this.send(ws, { type: 'state', view });
     }
+  }
+
+  /** Итоги дня читаются из базы, поэтому добавляются, только когда табло их показывает. */
+  private boardView(): BoardView {
+    const view = this.engine.boardView(this.joinUrl, this.wifi);
+    return view.gameId === null || view.phase === 'finished' ? { ...view, day: this.day() } : view;
   }
 
   private hostView() {

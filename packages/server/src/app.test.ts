@@ -367,4 +367,51 @@ describe('HTTP: игровой день', () => {
     });
     expect((await fetch(`${url}/api/day?date=вчера`)).status).toBe(400);
   });
+
+  it('табло в ожидании показывает сегодняшние бои и обновляется при правке состава и удалении', async () => {
+    const id = '22222222-2222-4222-8222-222222222222';
+    storage.finish(
+      { id, title: 'Бой 1', settings: {} },
+      [
+        { playerId: 'a', name: 'Аня', score: 300, place: 1 },
+        { playerId: 'b', name: 'Борис', score: -100, place: 2 },
+      ],
+      [],
+      Date.now(),
+    );
+    const ws = new WebSocket(url.replace('http', 'ws') + '/ws');
+    sockets.push(ws);
+    await new Promise<void>((resolve, reject) => {
+      ws.once('open', () => resolve());
+      ws.once('error', reject);
+    });
+    const board = new TestClient(ws);
+    board.send({ type: 'watch' });
+    const view = await board.state<BoardView>((v) => v.role === 'board');
+    expect(view.day?.games).toEqual([
+      {
+        id,
+        title: 'Бой 1',
+        results: [
+          { place: 1, name: 'Аня', score: 300 },
+          { place: 2, name: 'Борис', score: -100 },
+        ],
+      },
+    ]);
+
+    await post('/api/day/roster', { date: view.day!.date, added: ['Вера'], out: [] });
+    const withVera = await board.state<BoardView>((v) => v.role === 'board' && v.day?.players.length === 3);
+    expect(withVera.day!.players[2]).toMatchObject({ place: null, name: 'Вера', games: 0 });
+
+    // Идёт игра — итогов дня в снимке нет; завершилась — они уже вместе с этим боем.
+    dayApp.engine.createGame('Бой 2');
+    expect((await board.state<BoardView>((v) => v.role === 'board' && v.gameId !== null)).day).toBeUndefined();
+    dayApp.engine.join('Вера');
+    dayApp.engine.finishGame();
+    const finished = await board.state<BoardView>((v) => v.role === 'board' && v.phase === 'finished');
+    expect(finished.day!.games.map((g) => g.id)).toEqual([finished.gameId, id]);
+
+    await post('/api/games/delete', { ids: [id, finished.gameId] });
+    expect(await board.state<BoardView>((v) => v.role === 'board' && v.day === null)).toMatchObject({ phase: 'finished' });
+  });
 });

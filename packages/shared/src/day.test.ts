@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { battlePoints, dayStats, drawTables, formatElo, uniqueNames, type DayResult, type DrawInput } from './day';
+import { battlePoints, boardDay, dayStats, drawTables, formatElo, uniqueNames, type DayResult, type DrawInput } from './day';
 
 const game = (id: string, rows: [string, number, number][]): DayResult[] =>
   rows.map(([name, place, plusScore]) => ({
@@ -118,5 +118,37 @@ describe('жеребьёвка', () => {
 
   it('состав без повторов', () => {
     expect(uniqueNames(['Аня', ' аня', 'Борис  Иванов', '', 'Борис Иванов'])).toEqual(['Аня', 'Борис Иванов']);
+  });
+});
+
+describe('итоги дня для табло', () => {
+  const titled = (title: string, rows: DayResult[]) => rows.map((r) => ({ ...r, title }));
+
+  it('боёв не было — показывать нечего, даже если состав дня заполнен', () => {
+    expect(boardDay('2026-12-25', [], { added: ['Аня'], out: [] })).toBeNull();
+  });
+
+  it('игроки по очкам дня, равные делят место, не игравшие в конце, бои — новые сверху', () => {
+    const day = boardDay(
+      '2026-12-25',
+      [
+        ...titled('Бой 1', game('g1', [['Аня', 1, 0], ['Борис', 2, 0], ['Вера', 2, 0]])),
+        ...titled('Бой 2', game('g2', [['Глеб', 1, 100], ['Аня', 2, 0]])),
+      ],
+      // Аня уже играла, Женя добавлен дважды, Лена выбыла до первого боя, Борис выбыл после боя.
+      { added: ['аня', 'Женя', 'женя ', 'Лена'], out: ['Лена', 'Борис'] },
+    )!;
+    expect(day.players.map((p) => [p.place, p.name, p.games, p.points])).toEqual([
+      [1, 'Аня', 2, 5],
+      [2, 'Глеб', 1, 4.5],
+      [3, 'Борис', 1, 1.75],
+      [3, 'Вера', 1, 1.75],
+      [null, 'Женя', 0, 0],
+    ]);
+    expect(day.games.map((g) => g.title)).toEqual(['Бой 2', 'Бой 1']);
+    expect(day.games[0]!.results).toEqual([
+      { place: 1, name: 'Глеб', score: 100 },
+      { place: 2, name: 'Аня', score: 0 },
+    ]);
   });
 });

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { WS_PATH } from '@svoya/shared';
+import { boardDay, WS_PATH } from '@svoya/shared';
 import { WebSocketServer } from 'ws';
 import { GameEngine, type Clock, type Scheduler } from './engine';
 import { Gateway } from './gateway';
@@ -357,6 +357,7 @@ export function createApp(options: AppOptions = {}): App {
       if (url.pathname === '/api/day/roster') {
         hostPost(req, res, RosterSchema, ({ date, added, out }) => {
           storage.setConfig(`day.roster.${date}`, JSON.stringify({ added, out }));
+          gateway.broadcastBoards();
           json(res, 200, roster(date));
         });
         return;
@@ -405,6 +406,7 @@ export function createApp(options: AppOptions = {}): App {
         hostPost(req, res, GameIdsSchema, ({ ids }) => {
           if (url.pathname === '/api/games/delete') {
             json(res, 200, { deleted: storage.deleteFinished(ids) });
+            gateway.broadcastBoards();
             return;
           }
           const only = ids.length === 1 ? storage.game(ids[0]!) : null;
@@ -437,7 +439,17 @@ export function createApp(options: AppOptions = {}): App {
   // ws пересылает ошибки HTTP-сервера (например, занятый порт) себе; их обрабатывает
   // тот, кто вызывает listen, — здесь только не даём им стать необработанным исключением.
   wss.on('error', () => {});
-  const gateway = new Gateway(wss, engine, clock, hostToken, () => persistence?.unsaved() ?? null);
+  const gateway = new Gateway(wss, engine, clock, hostToken, () => persistence?.unsaved() ?? null, () => {
+    if (!storage) return null;
+    const date = localDate(Date.now());
+    try {
+      return boardDay(date, storage.dayResults(date), roster(date));
+    } catch (e) {
+      // База недоступна — табло показывает обычную заставку, игра не страдает.
+      console.error('Не удалось прочитать итоги дня для табло:', e);
+      return null;
+    }
+  });
   persistence?.onUnsavedChange(() => gateway.broadcastState());
 
   return {

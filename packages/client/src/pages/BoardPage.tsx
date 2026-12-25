@@ -1,5 +1,5 @@
-import { MAX_PLAYERS, type BoardView } from '@svoya/shared';
-import { useEffect, useState } from 'react';
+import { MAX_PLAYERS, type BoardDay, type BoardView } from '@svoya/shared';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { badgeOf, leaderId, rank, useBoard, type PlayerBadge } from '../board/useBoard';
 import { QrPair } from '../board/QrPair';
 import { useJoinLink, useQr } from '../board/useJoinLink';
@@ -9,7 +9,7 @@ import { useConnection, useConnectionStatus } from '../net/useConnection';
 
 /**
  * Табло для проектора (/board, F14): в лобби — QR-код и подключившиеся игроки,
- * во время игры — счёт, статусы игроков и отсчёт, в конце — итоги.
+ * во время игры — счёт, статусы игроков и отсчёт, в конце — итоги, между боями — таблица дня.
  * Только показывает: управлять игрой с табло нельзя.
  */
 export function BoardPage() {
@@ -19,9 +19,9 @@ export function BoardPage() {
   useIdleCursor();
 
   let body;
-  if (!view || view.gameId === null) body = <Waiting />;
+  if (!view || view.gameId === null) body = view?.day ? <Day day={view.day} /> : <Waiting />;
   else if (view.phase === 'lobby') body = <Lobby view={view} />;
-  else if (view.phase === 'finished') body = <Results view={view} />;
+  else if (view.phase === 'finished') body = <Finished key={view.gameId} view={view} />;
   else body = <Game conn={conn} view={view} />;
 
   return (
@@ -38,6 +38,82 @@ function Waiting() {
     <div className="board-waiting">
       <div className="board-logo">Своя игра</div>
       <div className="board-sub">Ждём ведущего</div>
+    </div>
+  );
+}
+
+/** Сколько итоги боя держатся на табло, прежде чем смениться таблицей дня. */
+const RESULTS_MS = 15_000;
+
+/**
+ * Бой завершён: сначала его итоги, затем таблица дня — до создания следующей игры.
+ * Если итоги боя ещё не записались в базу, в таблице дня их нет — остаёмся на итогах.
+ */
+function Finished({ view }: { view: BoardView }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setShown(true), RESULTS_MS);
+    return () => window.clearTimeout(t);
+  }, []);
+  const day = view.day;
+  return shown && day?.games.some((g) => g.id === view.gameId) ? <Day day={day} /> : <Results view={view} />;
+}
+
+/** Сколько боёв помещается справа: одной колонкой крупно или двумя помельче. */
+const GAMES_LARGE = 3;
+const GAMES_MAX = 6;
+
+const points = (n: number) => n.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Игра не идёт, а сегодня уже играли: игроки по очкам дня и результаты боёв. */
+function Day({ day }: { day: BoardDay }) {
+  const games = day.games.slice(0, GAMES_MAX);
+  const hidden = day.games.length - games.length;
+  return (
+    <div className="board-day">
+      <header className="board-day-header">
+        <span className="board-title">Игровой день · {day.date.split('-').reverse().join('.')}</span>
+        <span className="board-sub">Ждём ведущего</span>
+      </header>
+      <div className={`board-day-body${games.length > GAMES_LARGE ? ' is-many' : ''}`}>
+        {/* Высота строки считается от числа игроков: таблица всегда помещается целиком. */}
+        <table className="board-day-table" style={{ '--rows': day.players.length + 1 } as CSSProperties}>
+          <thead>
+            <tr>
+              <th aria-label="Место" />
+              <th>Игрок</th>
+              <th>Бои</th>
+              <th>Победы</th>
+              <th>Очки дня</th>
+            </tr>
+          </thead>
+          <tbody>
+            {day.players.map((p) => (
+              <tr key={p.name} className={p.place === null ? 'is-waiting' : p.place === 1 ? 'is-first' : ''}>
+                <td>{p.place}</td>
+                <td>{p.name}</td>
+                <td>{p.games}</td>
+                <td>{p.place === null ? '—' : p.wins}</td>
+                <td>{p.place === null ? '—' : points(p.points)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <section className="board-day-games">
+          {games.map((g) => (
+            <div key={g.id} className="board-day-game">
+              <div className="board-day-game-title">{g.title}</div>
+              {g.results.map((r) => (
+                <div key={r.name} className={`board-day-result${r.place === 1 ? ' is-first' : ''}`}>
+                  <span>{r.name}</span>
+                  <span>{r.score}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+          {hidden > 0 && <div className="board-day-more">и ещё боёв: {hidden}</div>}
+        </section>
+      </div>
     </div>
   );
 }

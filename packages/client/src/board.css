@@ -91,6 +91,136 @@ body.hide-cursor .board-fullscreen {
   color: transparent;
 }
 
+/* Ожидание ведущего, когда сегодня уже были бои: игроки дня и результаты */
+.board-day {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3vh;
+}
+.board-day-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3vw;
+}
+.board-day-header .board-title {
+  font-weight: 700;
+}
+.board-day-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.7fr 1fr;
+  gap: 2.5vw;
+  align-items: start;
+}
+.board-day-body.is-many {
+  grid-template-columns: 1.15fr 1fr;
+}
+.board-day-table {
+  --row: min(8vh, calc(82vh / var(--rows)));
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  background: var(--card);
+  border-radius: 2vh;
+  overflow: hidden;
+  /* Второй предел — чтобы очки дня не вылезали из колонки в узком окне. */
+  font-size: min(calc(var(--row) * 0.55), 2.6vw);
+  font-weight: 600;
+}
+.board-day-table tr {
+  height: var(--row);
+}
+.board-day-table tr + tr,
+.board-day-table tbody tr {
+  border-top: 1px solid var(--line);
+}
+.board-day-table th,
+.board-day-table td {
+  padding: 0 1vw;
+  text-align: right;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.board-day-table th {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: min(2.6vh, 1.4vw);
+  width: 17%;
+}
+.board-day-table th:first-child {
+  width: 10%;
+}
+.board-day-table th:nth-child(2) {
+  width: auto;
+}
+.board-day-table th:nth-child(2),
+.board-day-table td:nth-child(2) {
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.board-day-table td:first-child {
+  color: var(--muted);
+}
+.board-day-table .is-first td {
+  color: var(--gold);
+  font-weight: 700;
+}
+.board-day-table .is-waiting td {
+  color: var(--muted);
+  font-weight: 400;
+}
+.board-day-games {
+  display: grid;
+  gap: 2vh 1.2vw;
+}
+.is-many .board-day-games {
+  grid-template-columns: 1fr 1fr;
+}
+.board-day-game {
+  min-width: 0;
+  background: var(--card);
+  border-radius: 2vh;
+  padding: 1.6vh 1.4vw;
+  font-size: 3.2vh;
+  font-weight: 600;
+}
+.is-many .board-day-game {
+  font-size: min(2.8vh, 1.7vw);
+}
+.board-day-game-title {
+  color: var(--muted);
+  font-size: 0.75em;
+  font-weight: 400;
+  margin-bottom: 0.4vh;
+}
+.board-day-game-title,
+.board-day-result span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-day-result {
+  display: flex;
+  justify-content: space-between;
+  gap: 1vw;
+  line-height: 1.35;
+}
+.board-day-result.is-first {
+  color: var(--gold);
+  font-weight: 700;
+}
+.board-day-more {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 2.4vh;
+  text-align: center;
+}
+
 /* Лобби */
 .board-lobby.has-wifi {
   grid-template-columns: auto minmax(22vw, 1fr);

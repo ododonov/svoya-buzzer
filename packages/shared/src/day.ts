@@ -1,4 +1,5 @@
 import { normalizeName } from './names';
+import type { BoardDay } from './state';
 
 /**
  * Игровой день: очки дня по итогам боёв и жеребьёвка по столам. Формулы перенесены
@@ -74,6 +75,45 @@ export function dayStats(rows: readonly DayResult[]): Map<string, DayStat> {
     stats.set(key, s);
   }
   return stats;
+}
+
+/**
+ * Итоги дня для табло; null — сегодня боёв ещё не было. `rows` — по времени завершения боёв.
+ * Добавленные вручную показываются без места; выбывшие остаются, только если играли.
+ */
+export function boardDay(
+  date: string,
+  rows: readonly (DayResult & { title: string })[],
+  roster: { added: readonly string[]; out: readonly string[] },
+): BoardDay | null {
+  if (rows.length === 0) return null;
+  const stats = dayStats(rows);
+  // Очки сравниваются до сотых: суммы дробей у равных игроков могут разойтись в последнем знаке.
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const played = [...stats.values()]
+    .map(({ name, games, wins, points }) => ({ name, games, wins, points: round(points) }))
+    .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, 'ru'));
+  const seen = new Set([...stats.keys(), ...roster.out.map(nameKey)]);
+  const waiting = roster.added.filter((name) => {
+    const key = nameKey(name);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const games = new Map<string, BoardDay['games'][number]>();
+  for (const r of rows) {
+    const g = games.get(r.gameId) ?? { id: r.gameId, title: r.title, results: [] };
+    g.results.push({ place: r.place, name: r.name, score: r.score });
+    games.set(r.gameId, g);
+  }
+  return {
+    date,
+    players: [
+      ...played.map((p) => ({ place: played.findIndex((x) => x.points === p.points) + 1, ...p })),
+      ...waiting.map((name) => ({ place: null, name: name.trim(), games: 0, wins: 0, points: 0 })),
+    ],
+    games: [...games.values()].reverse(),
+  };
 }
 
 export type DrawMode = 'swiss' | 'eloEven' | 'eloStrong' | 'random';

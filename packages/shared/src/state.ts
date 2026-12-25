@@ -102,6 +102,31 @@ export const HostViewSchema = z.object({
 });
 export type HostView = z.infer<typeof HostViewSchema>;
 
+/** Итоги игрового дня для табло: между боями и пока игра не создана. */
+export const BoardDaySchema = z.object({
+  /** ГГГГ-ММ-ДД по часам ноутбука. */
+  date: z.string(),
+  /** По очкам дня; пришедшие, но ещё не игравшие — в конце, без места. */
+  players: z.array(
+    z.object({
+      place: z.number().int().nullable(),
+      name: z.string(),
+      games: z.number().int(),
+      wins: z.number().int(),
+      points: z.number(),
+    }),
+  ),
+  /** Бои дня, новые сверху. */
+  games: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      results: z.array(z.object({ place: z.number().int(), name: z.string(), score: z.number().int() })),
+    }),
+  ),
+});
+export type BoardDay = z.infer<typeof BoardDaySchema>;
+
 /**
  * Снимок для табло на проекторе (/board, F14): только то, что видно всему залу —
  * без пингов игроков, настроек и служебных полей пульта.
@@ -119,6 +144,8 @@ export const BoardViewSchema = z.object({
   players: z.array(HostPlayerSchema.omit({ rttMs: true })),
   question: QuestionViewSchema.omit({ questionId: true, tOpen: true }).nullable(),
   buzzLog: z.array(BuzzLogEntrySchema.pick({ playerId: true, lagMs: true })),
+  /** Итоги дня: только пока игры нет или она завершена, и сегодня уже были бои (добавляет шлюз). */
+  day: BoardDaySchema.nullable().optional(),
 });
 export type BoardView = z.infer<typeof BoardViewSchema>;
 
